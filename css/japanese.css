@@ -1,4 +1,4 @@
-/* Japanese Kana Flashcards — core layout, theme, hero, stats, tabs, modal, tools */
+/* Japanese Kana Flashcards — core layout, theme, hero, Liquid Glass stats/tabs/modal/tools */
 
 :root {
   --jp-pink:    var(--border);
@@ -28,7 +28,7 @@
   --jp-glow:    transparent;
 }
 
-/* ========== Page & Sakura canvas ========== */
+/* ========== Page & Sakura canvas (preserve crisp petal z-index layering) ========== */
 .jp-page { max-width: 980px; margin: 0 auto; padding: 0 1.5rem 4rem; position: relative; z-index: 1; }
 .sakura-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
 @media (prefers-reduced-motion: reduce) { .sakura-canvas:not(.sakura-active) { display: none; } }
@@ -45,23 +45,24 @@
 }
 .jp-hero-char-1 { top: 0; left: 0; transform: rotate(-6deg); animation: hero-float 6s ease-in-out infinite; }
 .jp-hero-char-2 { bottom: 0; right: 0; transform: rotate(8deg); opacity: 0.6; animation: hero-float 7s ease-in-out infinite reverse; font-size: 4rem; }
-@keyframes hero-float {
-  0%, 100% { transform: rotate(-6deg) translateY(0); }
-  50%      { transform: rotate(-6deg) translateY(-10px); }
-}
+@keyframes hero-float { 0%, 100% { transform: rotate(-6deg) translateY(0); } 50% { transform: rotate(-6deg) translateY(-10px); } }
 .jp-hero-text { flex: 1; }
 .jp-hero-eyebrow { color: var(--jp-rose); font-size: 0.85rem; letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 0.5rem; font-weight: 600; }
 .jp-hero-title { font-size: 2.4rem; line-height: 1.15; margin-bottom: 1rem; letter-spacing: -0.02em; }
-.jp-hero-quote { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.6rem 0.85rem; border-left: 3px solid var(--jp-pink); background: linear-gradient(90deg, var(--jp-glow), transparent); border-radius: 0 8px 8px 0; transition: opacity 0.3s; }
+.jp-hero-quote { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.65rem 0.95rem; border-left: 3px solid var(--glass-border-hover); background: var(--glass-bg-subtle); border-radius: 0 12px 12px 0; transition: opacity 0.3s; }
 .jp-q-jp { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 1.05rem; color: var(--text); font-weight: 500; }
 .jp-q-en { font-size: 0.82rem; color: var(--text-secondary); font-style: italic; }
 
-/* ========== Stats ========== */
+/* ========== Stats (Liquid Glass) ========== */
 .jp-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin-bottom: 2rem; }
-.jp-stat { background: var(--card-bg); border: 1px solid var(--border); border-radius: 14px; padding: 1rem 0.75rem; text-align: center; box-shadow: 0 2px 8px var(--shadow); transition: transform 0.2s, box-shadow 0.2s; position: relative; overflow: hidden; }
-.jp-stat::before { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, var(--jp-glow), transparent 60%); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
-.jp-stat:hover { transform: translateY(-3px); box-shadow: 0 6px 20px var(--shadow); }
-.jp-stat:hover::before { opacity: 1; }
+.jp-stat {
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); border-radius: 18px; padding: 1rem 0.75rem; text-align: center;
+  box-shadow: var(--glass-shadow); transition: transform 0.26s var(--glass-spring), box-shadow 0.26s var(--glass-spring), border-color 0.2s ease;
+  position: relative; overflow: hidden;
+}
+.jp-stat::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--glass-sheen); pointer-events: none; }
+.jp-stat:hover { transform: translateY(-2px); border-color: var(--glass-border-hover); box-shadow: var(--glass-shadow-hover); }
 .jp-stat-icon { font-size: 1.4rem; margin-bottom: 0.3rem; display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); }
 .jp-stat-icon svg { width: 1.1rem; height: 1.1rem; }
 .jp-stat-num { font-size: 1.75rem; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
@@ -71,81 +72,103 @@
 @keyframes bump { 0% { transform: scale(1); } 50% { transform: scale(1.25); color: var(--jp-rose); } 100% { transform: scale(1); } }
 
 .jp-stats-compact { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem; margin-top: 2rem; margin-bottom: 0.75rem; }
-.jp-stats-compact .jp-stat { padding: 0.4rem 0.85rem; display: inline-flex; align-items: center; gap: 0.35rem; border-radius: 999px; box-shadow: none; background: var(--code-bg); border-color: transparent; }
+.jp-stats-compact .jp-stat { padding: 0.45rem 0.9rem; display: inline-flex; align-items: center; gap: 0.35rem; border-radius: 999px; box-shadow: var(--glass-shadow); background: var(--glass-bg); border: 1px solid var(--glass-border); }
 .jp-stats-compact .jp-stat::before { display: none; }
 .jp-stats-compact .jp-stat-icon { font-size: 0.95rem; margin: 0; display: inline; }
 .jp-stats-compact .jp-stat-num { font-size: 0.9rem; font-weight: 600; display: inline; color: var(--text); margin: 0; }
 .jp-stats-compact .jp-stat-label { font-size: 0.7rem; text-transform: lowercase; letter-spacing: 0.04em; margin: 0 0 0 0.1rem; color: var(--text-secondary); display: inline; font-weight: 500; }
-.jp-stats-compact .jp-stat:hover { transform: none; background: var(--card-bg); border-color: var(--border); }
+.jp-stats-compact .jp-stat:hover { transform: translateY(-1px); background: var(--glass-bg-strong); border-color: var(--glass-border-hover); }
 
-/* ========== Filters ========== */
+/* ========== Filters (Liquid Glass pill rail) ========== */
 .jp-filters { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; padding: 0.5rem 0; }
 .jp-filter-group { display: flex; align-items: center; gap: 0.75rem; }
 .jp-filter-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--text-secondary); font-weight: 600; }
-.jp-pills { display: flex; gap: 0.4rem; background: var(--code-bg); padding: 4px; border-radius: 999px; }
-.jp-pill { background: transparent; border: 0; padding: 0.4rem 0.9rem; border-radius: 999px; font-size: 0.85rem; cursor: pointer; color: var(--text-secondary); transition: all 0.2s; font-weight: 500; }
+.jp-pills { display: flex; gap: 0.35rem; background: var(--glass-bg-subtle); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-border); padding: 4px; border-radius: 999px; box-shadow: inset 0 1px 2px rgba(0,0,0,0.04); }
+.jp-pill { background: transparent; border: 1px solid transparent; padding: 0.4rem 0.95rem; border-radius: 999px; font-size: 0.85rem; cursor: pointer; color: var(--text-secondary); transition: all 0.22s var(--glass-spring); font-weight: 500; }
 .jp-pill em { font-style: normal; font-size: 0.7rem; opacity: 0.7; margin-left: 0.3rem; }
 .jp-pill:hover { color: var(--text); }
-.jp-pill.active { background: var(--card-bg); color: var(--jp-rose); box-shadow: 0 1px 3px var(--shadow); }
+.jp-pill.active { background: var(--glass-bg-strong); color: var(--text); border-color: var(--glass-border); box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.75); }
+[data-theme="dark"] .jp-pill.active { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
 
-/* ========== Mode tabs & panels ========== */
+/* ========== Mode tabs & panels (Liquid Glass cards) ========== */
 .jp-modes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.6rem; margin-bottom: 1.5rem; position: relative; z-index: 51; }
 .jp-mode {
-  background: var(--card-bg); border: 1px solid var(--border); border-radius: 14px;
-  padding: 1rem 0.75rem; cursor: pointer; transition: all 0.25s;
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); border-radius: 18px;
+  padding: 1rem 0.75rem; cursor: pointer; box-shadow: var(--glass-shadow);
+  transition: transform 0.26s var(--glass-spring), box-shadow 0.26s var(--glass-spring), border-color 0.2s ease, background 0.2s ease;
   display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
   position: relative; overflow: hidden;
 }
-.jp-mode::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 0; height: 3px; background: linear-gradient(90deg, var(--jp-pink), var(--jp-rose)); transition: width 0.3s, left 0.3s; }
-.jp-mode:hover { transform: translateY(-2px); box-shadow: 0 6px 20px var(--shadow); border-color: var(--jp-pink); }
-.jp-mode.active { border-color: var(--jp-rose); background: linear-gradient(135deg, var(--jp-glow), var(--card-bg) 70%); }
-.jp-mode.active::after { width: 60%; left: 20%; }
-.jp-mode-icon { font-size: 1.5rem; margin-bottom: 0.2rem; transition: transform 0.3s; display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); }
+.jp-mode::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--glass-sheen); pointer-events: none; }
+.jp-mode::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 0; height: 3px; background: var(--text); border-radius: 3px 3px 0 0; transition: width 0.28s var(--glass-spring), left 0.28s var(--glass-spring); }
+.jp-mode > * { position: relative; z-index: 1; }
+.jp-mode:hover { transform: translateY(-2px); background: var(--glass-bg-strong); box-shadow: var(--glass-shadow-hover); border-color: var(--glass-border-hover); }
+.jp-mode.active { background: var(--glass-bg-strong); border-color: var(--glass-border-hover); box-shadow: var(--glass-shadow-hover); }
+.jp-mode.active::after { width: 56%; left: 22%; }
+.jp-mode-icon { font-size: 1.5rem; margin-bottom: 0.2rem; transition: transform 0.28s var(--glass-spring); display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); }
 .jp-mode-icon svg { width: 1.5rem; height: 1.5rem; }
-.jp-mode.active .jp-mode-icon { color: var(--jp-rose); }
-.jp-mode:hover .jp-mode-icon, .jp-mode.active .jp-mode-icon { transform: scale(1.15) rotate(-5deg); }
+.jp-mode.active .jp-mode-icon { color: var(--text); }
+.jp-mode:hover .jp-mode-icon, .jp-mode.active .jp-mode-icon { transform: scale(1.12) rotate(-4deg); }
 .jp-mode-name { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .jp-mode-sub { font-size: 0.75rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
-.jp-panel { animation: panel-in 0.4s ease-out; }
+.jp-panel { animation: panel-in 0.35s var(--glass-spring); }
 .jp-panel.hidden { display: none; }
 @keyframes panel-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
-/* ========== Daily fact ========== */
-.jp-fact { display: flex; gap: 1rem; align-items: center; background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 1rem 1.25rem; margin: 0 0 1.5rem; box-shadow: 0 4px 16px var(--shadow); }
+/* ========== Daily fact (Liquid Glass banner) ========== */
+.jp-fact {
+  position: relative; display: flex; gap: 1rem; align-items: center;
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); border-radius: 20px; padding: 1rem 1.25rem; margin: 0 0 1.5rem;
+  box-shadow: var(--glass-shadow); overflow: hidden;
+}
+.jp-fact::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--glass-sheen); pointer-events: none; }
+.jp-fact > * { position: relative; z-index: 1; }
 .jp-fact.hidden { display: none; }
 .jp-fact-icon { font-size: 1.6rem; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--jp-rose); }
 .jp-fact-icon svg { width: 1.4rem; height: 1.4rem; }
 .jp-fact-content { flex: 1; }
 .jp-fact-label { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.22em; color: var(--jp-rose); font-weight: 700; margin-bottom: 0.3rem; }
 .jp-fact-text { font-size: 0.85rem; color: var(--text); line-height: 1.55; font-family: Georgia, 'Iowan Old Style', 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-style: italic; }
-.jp-fact-next { background: transparent; border: 1px solid var(--border); border-radius: 50%; width: 36px; height: 36px; cursor: pointer; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; transition: all 0.2s; flex-shrink: 0; }
+.jp-fact-next { background: var(--glass-bg-subtle); border: 1px solid var(--glass-border); border-radius: 50%; width: 36px; height: 36px; cursor: pointer; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; transition: all 0.25s var(--glass-spring); flex-shrink: 0; }
 .jp-fact-next svg { width: 1.1rem; height: 1.1rem; }
-.jp-fact-next:hover { background: var(--jp-rose); color: white; border-color: var(--jp-rose); transform: rotate(180deg); }
+.jp-fact-next:hover { background: var(--text); color: var(--bg); border-color: var(--text); transform: rotate(180deg); }
 
-/* ========== Tools row ========== */
+/* ========== Tools row (Liquid Glass pills) ========== */
 .jp-tools { display: flex; gap: 0.6rem; justify-content: center; margin-top: 2rem; flex-wrap: wrap; }
-.jp-tool-btn { background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: 0.5rem 1rem; color: var(--text-secondary); cursor: pointer; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.4rem; transition: all 0.2s; font-family: inherit; }
-.jp-tool-btn:hover { background: var(--code-bg); color: var(--text); border-color: var(--jp-pink); }
-.jp-tool-btn[aria-pressed="true"] { border-color: var(--jp-rose); color: var(--text); background: var(--code-bg); }
-.jp-login-btn { background: #24292e; border-color: #24292e; color: #fff; }
-.jp-login-btn:hover { background: #2f363d; border-color: #2f363d; color: #fff; }
+.jp-tool-btn {
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); border-radius: 999px; padding: 0.5rem 1.05rem;
+  color: var(--text-secondary); cursor: pointer; font-size: 0.8rem;
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  box-shadow: var(--glass-shadow); transition: transform 0.22s var(--glass-spring), background 0.2s ease, border-color 0.2s ease, color 0.2s ease; font-family: inherit;
+}
+.jp-tool-btn:hover { background: var(--glass-bg-strong); color: var(--text); border-color: var(--glass-border-hover); transform: translateY(-1px); }
+.jp-tool-btn[aria-pressed="true"] { background: var(--glass-bg-strong); border-color: var(--glass-border-hover); color: var(--text); }
+.jp-login-btn { background: #24292e; border-color: rgba(255,255,255,0.16); color: #fff; }
+.jp-login-btn:hover { background: #2f363d; border-color: rgba(255,255,255,0.28); color: #fff; }
 .jp-login-btn.hidden { display: none; }
-.jp-user-chip { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.4rem 0.3rem 0.5rem; border: 1px solid var(--border); border-radius: 999px; background: var(--code-bg); }
+.jp-user-chip { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.45rem 0.3rem 0.5rem; background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-border); border-radius: 999px; box-shadow: var(--glass-shadow); }
 .jp-user-chip.hidden { display: none; }
 .jp-user-avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--jp-rose); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 600; overflow: hidden; flex-shrink: 0; }
 .jp-user-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .jp-user-name { font-size: 0.8rem; color: var(--text); font-weight: 500; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jp-user-logout { width: 24px; height: 24px; border-radius: 50%; border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s; }
-.jp-user-logout:hover { background: var(--card-bg); color: var(--jp-bad); }
+.jp-user-logout:hover { background: var(--glass-bg-strong); color: var(--jp-bad); }
 
-/* ========== Modal & modal trace canvas ========== */
+/* ========== Modal & modal trace canvas (dense Liquid Glass) ========== */
 .jp-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 1rem; }
 .jp-modal.hidden { display: none; }
-.jp-modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(6px); animation: fade-in 0.25s; }
-.jp-modal-card { position: relative; background: var(--card-bg); border-radius: 24px; padding: 2.5rem 2rem 2rem; max-width: 420px; width: 100%; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.4); animation: modal-in 0.35s cubic-bezier(.34,1.56,.64,1); }
-.jp-modal-close { position: absolute; top: 0.75rem; right: 0.75rem; width: 36px; height: 36px; border-radius: 50%; background: var(--code-bg); border: 0; color: var(--text-secondary); font-size: 1.4rem; cursor: pointer; transition: all 0.2s; }
-.jp-modal-close:hover { background: var(--jp-bad); color: white; }
+.jp-modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.48); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: fade-in 0.25s; }
+.jp-modal-card {
+  position: relative; background: var(--glass-bg-strong); backdrop-filter: var(--glass-blur-strong); -webkit-backdrop-filter: var(--glass-blur-strong);
+  border: 1px solid var(--glass-border); border-radius: 26px; padding: 2.5rem 2rem 2rem; max-width: 420px; width: 100%; text-align: center;
+  box-shadow: var(--glass-shadow-hover); animation: modal-in 0.35s var(--glass-spring);
+}
+.jp-modal-close { position: absolute; top: 0.75rem; right: 0.75rem; width: 36px; height: 36px; border-radius: 50%; background: var(--glass-bg-subtle); border: 1px solid var(--glass-border); color: var(--text-secondary); font-size: 1.4rem; cursor: pointer; transition: all 0.2s; }
+.jp-modal-close:hover { background: var(--jp-bad); border-color: var(--jp-bad); color: white; }
 .jp-modal-glyph { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 9rem; line-height: 1; color: var(--text); margin-bottom: 0.25rem; animation: glyph-pop 0.5s; }
 .jp-modal-kanji { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 1.8rem; color: var(--text-secondary); margin-bottom: 0.4rem; opacity: 0.85; letter-spacing: 0.05em; }
 .jp-modal-kanji.hidden { display: none; }
@@ -153,23 +176,37 @@
 .jp-modal-speak { position: relative; top: auto; right: auto; margin: 0 auto 1rem; }
 .jp-modal-mnemonic { font-size: 1rem; color: var(--text); margin-bottom: 1.25rem; line-height: 1.5; }
 .jp-modal-mnemonic.hidden { display: none; }
-.jp-modal-example { padding: 1rem; background: var(--code-bg); border-radius: 12px; margin-bottom: 1rem; }
+.jp-modal-example { padding: 1rem; background: var(--glass-bg-subtle); border: 1px solid var(--glass-hairline); border-radius: 14px; margin-bottom: 1rem; }
 
 .jp-modal-trace { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; margin: 0.25rem 0 1rem; }
 .jp-modal-trace.hidden { display: none; }
 .jp-trace-head { display: flex; justify-content: space-between; align-items: center; width: 220px; }
 .jp-trace-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.15em; color: var(--text-secondary); font-weight: 600; }
-.jp-trace-clear { background: transparent; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); padding: 0.18rem 0.65rem; font-size: 0.7rem; cursor: pointer; font-family: inherit; transition: all 0.15s; }
-.jp-trace-clear:hover { color: var(--jp-rose); border-color: var(--jp-pink); }
-#traceCanvas { width: 220px; height: 220px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 14px; touch-action: none; cursor: crosshair; }
+.jp-trace-clear { background: var(--glass-bg-subtle); border: 1px solid var(--glass-border); border-radius: 999px; color: var(--text-secondary); padding: 0.18rem 0.65rem; font-size: 0.7rem; cursor: pointer; font-family: inherit; transition: all 0.15s; }
+.jp-trace-clear:hover { color: var(--text); border-color: var(--glass-border-hover); }
+#traceCanvas { width: 220px; height: 220px; background: var(--glass-bg-subtle); border: 1px solid var(--glass-border); border-radius: 16px; touch-action: none; cursor: crosshair; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modal-in { from { opacity: 0; transform: translateY(20px) scale(0.95); } to { opacity: 1; transform: none; } }
 
-/* ========== Confetti & toast ========== */
+/* ========== Confetti & Liquid Glass toast ========== */
 .jp-confetti { position: fixed; inset: 0; pointer-events: none; z-index: 999; overflow: hidden; }
 .confetti-piece { position: absolute; width: 10px; height: 14px; top: -20px; opacity: 0.9; animation: confetti-fall 1.6s cubic-bezier(.4,.6,.6,1) forwards; }
 @keyframes confetti-fall { 0% { transform: translateY(-20px) rotate(0); opacity: 1; } 100% { transform: translateY(100vh) rotate(720deg); opacity: 0; } }
 
-.jp-toast { position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--text); color: var(--bg); padding: 0.75rem 1.5rem; border-radius: 999px; font-size: 0.95rem; box-shadow: 0 8px 30px rgba(0,0,0,0.3); opacity: 0; pointer-events: none; transition: all 0.3s cubic-bezier(.34,1.56,.64,1); z-index: 1001; display: inline-flex; align-items: center; gap: 0.5rem; }
+.jp-toast {
+  position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(20px);
+  background: var(--glass-bg-strong); backdrop-filter: var(--glass-blur-strong); -webkit-backdrop-filter: var(--glass-blur-strong);
+  color: var(--text); border: 1px solid var(--glass-border); padding: 0.75rem 1.5rem; border-radius: 999px;
+  font-size: 0.95rem; font-weight: 500; box-shadow: var(--glass-shadow-hover);
+  opacity: 0; pointer-events: none; transition: all 0.3s var(--glass-spring); z-index: 1001;
+  display: inline-flex; align-items: center; gap: 0.5rem;
+}
 .jp-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .jp-toast-icon { font-size: 1.2rem; }
+
+@media (prefers-reduced-transparency: reduce) {
+  .jp-stat, .jp-pills, .jp-pill.active, .jp-mode, .jp-fact, .jp-tool-btn, .jp-user-chip, .jp-modal-card, .jp-toast {
+    background: var(--card-bg); backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .jp-login-btn { background: #24292e; color: #fff; }
+}

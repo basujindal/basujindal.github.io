@@ -1,4 +1,4 @@
-/* Japanese Kana Flashcards — Chart, Study, Quiz, Trace, Words, Tricky, and responsive */
+/* Japanese Kana Flashcards — Liquid Glass Chart, Study, Quiz, Trace, Words, Tricky, and responsive */
 
 /* ========== Chart (gojuon layout) ========== */
 .jp-chart { display: flex; flex-direction: column; gap: 1.75rem; margin-bottom: 2rem; }
@@ -6,23 +6,24 @@
 .jp-chart-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.65rem; }
 .jp-chart-header .jp-chart-heading { margin-bottom: 0; }
 .jp-chart-header .jp-filters { margin-bottom: 0; padding: 0; }
-.jp-chart-grid { display: grid; grid-template-columns: 32px repeat(5, minmax(0, 1fr)); gap: 0.4rem; align-items: stretch; }
+.jp-chart-grid { display: grid; grid-template-columns: 32px repeat(5, minmax(0, 1fr)); gap: 0.45rem; align-items: stretch; }
 .jp-chart-corner, .jp-chart-collabel, .jp-chart-rowlabel { font-size: 0.75rem; text-align: center; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; }
 .jp-chart-collabel { padding-bottom: 0.2rem; }
 .jp-chart-rowlabel { font-family: 'Hiragino Mincho ProN', serif; font-size: 0.85rem; opacity: 0.75; }
-.jp-chart-empty { background: transparent; border: 1px dashed var(--border); border-radius: 10px; opacity: 0.25; min-width: 0; }
+.jp-chart-empty { background: transparent; border: 1px dashed var(--glass-hairline); border-radius: 14px; opacity: 0.45; min-width: 0; }
 .jp-chart-cell {
-  background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px;
-  padding: 0.55rem 0.25rem 0.4rem;
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); border-radius: 14px; padding: 0.6rem 0.25rem 0.45rem;
+  box-shadow: var(--glass-shadow);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  cursor: pointer; transition: all 0.2s; position: relative; overflow: hidden;
-  min-width: 0;
+  cursor: pointer; transition: transform 0.24s var(--glass-spring), box-shadow 0.24s var(--glass-spring), border-color 0.2s ease, background 0.2s ease;
+  position: relative; overflow: hidden; min-width: 0;
   font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif;
 }
-.jp-chart-cell:hover { transform: translateY(-3px) scale(1.05); border-color: var(--jp-rose); box-shadow: 0 8px 20px var(--jp-glow), 0 4px 12px var(--shadow); z-index: 2; }
+.jp-chart-cell:hover { transform: translateY(-3px) scale(1.04); background: var(--glass-bg-strong); border-color: var(--glass-border-hover); box-shadow: var(--glass-shadow-hover); z-index: 2; }
 .jp-chart-cell-glyph { font-size: 1.85rem; line-height: 1; color: var(--text); font-weight: 600; }
 .jp-chart-cell-romaji { font-size: 0.7rem; color: var(--text-secondary); margin-top: 0.2rem; font-family: -apple-system, sans-serif; }
-.jp-chart-cell .jp-mastery-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--border); transition: background 0.3s; }
+.jp-chart-cell .jp-mastery-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--glass-hairline); transition: background 0.3s; }
 .jp-chart-cell[data-mastery="1"] .jp-mastery-dot { background: #fcd34d; }
 .jp-chart-cell[data-mastery="2"] .jp-mastery-dot { background: #fbbf24; }
 .jp-chart-cell[data-mastery="3"] .jp-mastery-dot { background: #f59e0b; }
@@ -36,35 +37,41 @@
 .jp-card.flipped .jp-card-inner { transform: rotateY(180deg); }
 .jp-card-face {
   position: absolute; inset: 0; -webkit-backface-visibility: hidden; backface-visibility: hidden;
-  background: var(--card-bg); border: 1px solid var(--border); border-radius: 24px;
+  background: var(--glass-bg-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); border-radius: 26px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  padding: 2rem 1.5rem; box-shadow: 0 12px 40px var(--shadow), 0 2px 8px rgba(0,0,0,0.04);
-  overflow: hidden;
+  padding: 2rem 1.5rem; box-shadow: var(--glass-shadow-hover); overflow: hidden;
 }
-.jp-card-front { background: var(--card-bg); }
-.jp-card-front::before {
-  content: ''; position: absolute; top: -40%; right: -30%; width: 220px; height: 220px;
-  background: radial-gradient(circle, var(--jp-glow) 0%, transparent 70%);
-  border-radius: 50%; pointer-events: none;
-}
-.jp-card-back { transform: rotateY(180deg); background: var(--card-bg); }
-.jp-card-mini { position: absolute; top: 1rem; left: 1.25rem; font-size: 0.75rem; color: var(--text-secondary); letter-spacing: 0.15em; text-transform: uppercase; font-weight: 600; }
-.jp-card-glyph { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 11rem; line-height: 1; font-weight: 500; color: var(--text); animation: glyph-pop 0.4s ease-out; }
-.jp-card-hint { position: absolute; bottom: 1.25rem; font-size: 0.8rem; color: var(--text-secondary); opacity: 0.8; }
-.jp-card-romaji { font-size: 4rem; font-weight: 700; color: var(--jp-rose); margin-bottom: 0.5rem; letter-spacing: -0.02em; }
-.jp-card-example { width: 100%; max-width: 320px; padding: 1rem; background: var(--code-bg); border-radius: 12px; text-align: center; }
+.jp-card-face::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--glass-sheen); pointer-events: none; }
+.jp-card-back { transform: rotateY(180deg); }
+.jp-card-mini { position: absolute; top: 1.1rem; left: 1.35rem; font-size: 0.75rem; color: var(--text-secondary); letter-spacing: 0.15em; text-transform: uppercase; font-weight: 600; }
+.jp-card-glyph { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 11rem; line-height: 1; font-weight: 500; color: var(--text); animation: glyph-pop 0.4s ease-out; position: relative; z-index: 1; }
+.jp-card-hint { position: absolute; bottom: 1.25rem; font-size: 0.8rem; color: var(--text-secondary); opacity: 0.85; }
+.jp-card-romaji { font-size: 4rem; font-weight: 700; color: var(--jp-rose); margin-bottom: 0.5rem; letter-spacing: -0.02em; position: relative; z-index: 1; }
+.jp-card-example { width: 100%; max-width: 320px; padding: 1rem; background: var(--glass-bg-subtle); border: 1px solid var(--glass-hairline); border-radius: 14px; text-align: center; position: relative; z-index: 1; }
 .jp-ex-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.15em; color: var(--text-secondary); margin-bottom: 0.4rem; font-weight: 600; }
 .jp-ex-word { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 1.6rem; color: var(--text); margin-bottom: 0.2rem; font-weight: 500; }
 .jp-ex-meaning { font-size: 0.9rem; color: var(--text-secondary); font-style: italic; }
 @keyframes glyph-pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
 
-.jp-speak-btn { position: absolute; top: 1rem; right: 1rem; width: 38px; height: 38px; border-radius: 50%; background: var(--code-bg); border: 1px solid var(--border); color: var(--jp-rose); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; z-index: 5; }
-.jp-speak-btn:hover { background: var(--jp-pink); color: white; transform: scale(1.1); }
+.jp-speak-btn {
+  position: absolute; top: 1rem; right: 1rem; width: 38px; height: 38px; border-radius: 50%;
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
+  color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: transform 0.22s var(--glass-spring), background 0.2s ease, border-color 0.2s ease; z-index: 5;
+}
+.jp-speak-btn:hover { background: var(--glass-bg-strong); border-color: var(--glass-border-hover); transform: scale(1.08); }
 .jp-speak-btn.playing { animation: pulse-ring 1s ease-out infinite; }
-@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 var(--jp-glow); } 100% { box-shadow: 0 0 0 16px transparent; } }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(125,211,252,0.45); } 100% { box-shadow: 0 0 0 16px transparent; } }
 
 .jp-study-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; width: 100%; max-width: 600px; }
-.jp-btn { background: var(--card-bg); border: 2px solid var(--border); border-radius: 12px; padding: 0.75rem 0.5rem; cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: 0.15rem; font-family: inherit; }
+.jp-btn {
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 2px solid var(--glass-border); border-radius: 16px; padding: 0.75rem 0.5rem;
+  box-shadow: var(--glass-shadow); cursor: pointer; transition: transform 0.22s var(--glass-spring), background 0.2s ease, box-shadow 0.2s ease;
+  display: flex; flex-direction: column; align-items: center; gap: 0.15rem; font-family: inherit;
+}
 .jp-btn:hover { transform: translateY(-2px); }
 .jp-btn-icon { font-size: 1.1rem; font-weight: 700; }
 .jp-btn-label { font-weight: 600; font-size: 0.9rem; color: var(--text); }
@@ -81,46 +88,53 @@
 
 .jp-study-progress { width: 100%; max-width: 600px; }
 .jp-study-counter { font-size: 0.85rem; color: var(--text-secondary); text-align: center; margin-bottom: 0.5rem; }
-.jp-progress-bar { height: 6px; background: var(--code-bg); border-radius: 3px; overflow: hidden; }
-.jp-progress-fill { height: 100%; background: linear-gradient(90deg, var(--jp-pink), var(--jp-rose)); border-radius: 3px; transition: width 0.5s cubic-bezier(.4,.0,.2,1); width: 0%; }
+.jp-progress-bar { height: 7px; background: var(--glass-bg-subtle); border: 1px solid var(--glass-hairline); border-radius: 999px; overflow: hidden; }
+.jp-progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--text)); border-radius: 999px; transition: width 0.5s var(--glass-spring); width: 0%; }
 
-/* ========== Quiz ========== */
+/* ========== Quiz (Liquid Glass) ========== */
 .jp-quiz-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.5rem; }
-.jp-quiz-mode-toggle { display: flex; gap: 0.4rem; background: var(--code-bg); padding: 4px; border-radius: 999px; }
-.jp-mini-pill { background: transparent; border: 0; padding: 0.4rem 0.9rem; border-radius: 999px; font-size: 0.8rem; cursor: pointer; color: var(--text-secondary); transition: all 0.2s; font-weight: 500; }
-.jp-mini-pill.active { background: var(--card-bg); color: var(--jp-rose); box-shadow: 0 1px 3px var(--shadow); }
+.jp-quiz-mode-toggle { display: flex; gap: 0.35rem; background: var(--glass-bg-subtle); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-border); padding: 4px; border-radius: 999px; }
+.jp-mini-pill { background: transparent; border: 1px solid transparent; padding: 0.4rem 0.95rem; border-radius: 999px; font-size: 0.8rem; cursor: pointer; color: var(--text-secondary); transition: all 0.2s var(--glass-spring); font-weight: 500; }
+.jp-mini-pill.active { background: var(--glass-bg-strong); color: var(--text); border-color: var(--glass-border); box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08); }
 .jp-quiz-meta { font-size: 0.9rem; color: var(--text-secondary); }
 .jp-quiz-meta strong { color: var(--text); font-weight: 700; font-size: 1.05em; }
 .jp-quiz-divider { margin: 0 0.5rem; opacity: 0.4; }
 
-.jp-quiz-prompt { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2.5rem 1rem; background: var(--card-bg); border: 1px solid var(--border); border-radius: 20px; margin-bottom: 1.25rem; box-shadow: 0 4px 16px var(--shadow); position: relative; overflow: hidden; }
-.jp-quiz-prompt::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 50% 0%, var(--jp-glow), transparent 70%); pointer-events: none; }
+.jp-quiz-prompt {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 2.5rem 1rem; background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); border-radius: 24px; margin-bottom: 1.25rem;
+  box-shadow: var(--glass-shadow); position: relative; overflow: hidden;
+}
+.jp-quiz-prompt::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--glass-sheen); pointer-events: none; }
 .jp-quiz-question { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 7rem; line-height: 1; color: var(--text); font-weight: 500; position: relative; z-index: 1; }
 .jp-quiz-question.shake { animation: shake 0.4s; }
 .jp-quiz-question.pulse { animation: pulse-good 0.5s; }
 @keyframes shake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-12px); } 40% { transform: translateX(12px); } 60% { transform: translateX(-8px); } 80% { transform: translateX(8px); } }
 @keyframes pulse-good { 50% { transform: scale(1.1); color: var(--jp-good); } }
 
-.jp-quiz-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; margin-bottom: 1rem; }
+.jp-quiz-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.65rem; margin-bottom: 1rem; }
 .jp-opt {
-  background: var(--card-bg); border: 2px solid var(--border); border-radius: 14px;
-  padding: 1.1rem; font-size: 1.5rem; font-weight: 600; cursor: pointer; transition: all 0.2s;
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); border-radius: 18px; padding: 1.1rem;
+  font-size: 1.5rem; font-weight: 600; cursor: pointer; box-shadow: var(--glass-shadow);
+  transition: transform 0.22s var(--glass-spring), box-shadow 0.22s var(--glass-spring), background 0.2s ease, border-color 0.2s ease;
   font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; color: var(--text);
   position: relative; overflow: hidden;
 }
-.jp-opt:hover:not(:disabled) { transform: translateY(-3px); border-color: var(--jp-pink); box-shadow: 0 8px 20px var(--jp-glow); }
+.jp-opt:hover:not(:disabled) { transform: translateY(-2px); background: var(--glass-bg-strong); border-color: var(--glass-border-hover); box-shadow: var(--glass-shadow-hover); }
 .jp-opt.correct { background: var(--jp-good); border-color: var(--jp-good); color: white; animation: pop 0.3s; }
 .jp-opt.wrong { background: var(--jp-bad); border-color: var(--jp-bad); color: white; animation: shake 0.4s; }
 .jp-opt:disabled { cursor: default; }
-@keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.06); } 100% { transform: scale(1); } }
 
 .jp-quiz-feedback { min-height: 2.5rem; text-align: center; font-size: 1rem; color: var(--text-secondary); padding: 0.5rem; }
 .jp-quiz-feedback.good { color: var(--jp-good); font-weight: 600; }
 .jp-quiz-feedback.bad  { color: var(--jp-bad); font-weight: 600; }
 .jp-quiz-result { display: flex; align-items: center; justify-content: center; gap: 0.75rem; flex-wrap: wrap; min-height: 2.5rem; }
 .jp-quiz-result .jp-quiz-feedback { min-height: 0; padding: 0.25rem 0.5rem; }
-.jp-quiz-next-btn { background: transparent; border: 0; color: var(--jp-rose); font-weight: 600; cursor: pointer; padding: 0.35rem 0.8rem; border-radius: 8px; font-family: inherit; font-size: 0.95rem; transition: all 0.2s; }
-.jp-quiz-next-btn:hover { background: var(--code-bg); color: var(--jp-deep); transform: translateX(2px); }
+.jp-quiz-next-btn { background: var(--glass-bg-strong); border: 1px solid var(--glass-border); color: var(--text); font-weight: 600; cursor: pointer; padding: 0.4rem 1rem; border-radius: 999px; font-family: inherit; font-size: 0.9rem; box-shadow: var(--glass-shadow); transition: all 0.2s var(--glass-spring); }
+.jp-quiz-next-btn:hover { background: var(--text); color: var(--bg); border-color: var(--text); transform: translateX(2px); }
 .jp-quiz-next-btn:focus-visible { outline: 2px solid var(--jp-rose); outline-offset: 2px; }
 .jp-quiz-next-btn.hidden { display: none; }
 
@@ -132,66 +146,74 @@
 .jp-trace-meta { font-size: 0.9rem; color: var(--text-secondary); }
 .jp-trace-meta strong { color: var(--text); font-weight: 700; }
 .jp-trace-stage { display: flex; justify-content: center; position: relative; margin-bottom: 1rem; }
-#traceBoard { width: min(360px, 100%); aspect-ratio: 1; background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 6px 24px var(--shadow); touch-action: none; cursor: crosshair; }
-.jp-trace-answer { position: absolute; top: 0.6rem; right: 0.8rem; display: flex; align-items: baseline; gap: 0.4rem; background: var(--code-bg); border-radius: 999px; padding: 0.25rem 0.7rem; border: 1px solid var(--border); animation: panel-in 0.25s; }
+#traceBoard { width: min(360px, 100%); aspect-ratio: 1; background: var(--glass-bg-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-border); border-radius: 22px; box-shadow: var(--glass-shadow); touch-action: none; cursor: crosshair; }
+.jp-trace-answer { position: absolute; top: 0.6rem; right: 0.8rem; display: flex; align-items: baseline; gap: 0.4rem; background: var(--glass-bg-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-radius: 999px; padding: 0.25rem 0.75rem; border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow); animation: panel-in 0.25s; }
 .jp-trace-answer.hidden { display: none; }
 .jp-trace-answer-glyph { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 1.5rem; line-height: 1; color: var(--text); font-weight: 500; }
 .jp-trace-actions { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
-.jp-trace-action { background: var(--card-bg); border: 1px solid var(--border); border-radius: 999px; padding: 0.5rem 1rem; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-secondary); font-size: 0.9rem; transition: all 0.2s; }
-.jp-trace-action:hover { border-color: var(--jp-pink); color: var(--text); }
-.jp-trace-action-primary { background: var(--jp-rose); border-color: var(--jp-rose); color: white; font-weight: 600; }
-.jp-trace-action-primary:hover { background: var(--jp-deep); border-color: var(--jp-deep); color: white; transform: translateX(2px); }
+.jp-trace-action { background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-border); border-radius: 999px; padding: 0.55rem 1.1rem; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-secondary); font-size: 0.9rem; box-shadow: var(--glass-shadow); transition: all 0.22s var(--glass-spring); }
+.jp-trace-action:hover { background: var(--glass-bg-strong); border-color: var(--glass-border-hover); color: var(--text); transform: translateY(-1px); }
+.jp-trace-action-primary { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
+.jp-trace-action-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--bg); transform: translateX(2px); }
 
-/* ========== Words mode ========== */
+/* ========== Words mode (Liquid Glass) ========== */
 .jp-words-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem; }
-.jp-words-toggle { display: flex; gap: 0.4rem; background: var(--code-bg); padding: 4px; border-radius: 999px; }
+.jp-words-toggle { display: flex; gap: 0.35rem; background: var(--glass-bg-subtle); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-border); padding: 4px; border-radius: 999px; }
 .jp-words-meta { font-size: 0.9rem; color: var(--text-secondary); }
 .jp-words-meta strong { color: var(--jp-rose); font-weight: 700; }
-.jp-word-cats { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
-.jp-word-cat { background: var(--card-bg); border: 1px solid var(--border); border-radius: 999px; padding: 0.4rem 0.9rem; font-size: 0.85rem; cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 0.3rem; color: var(--text-secondary); font-family: inherit; }
-.jp-word-cat:hover { border-color: var(--jp-pink); color: var(--text); transform: translateY(-1px); }
-.jp-word-cat.active { background: linear-gradient(135deg, var(--jp-pink), var(--jp-rose)); color: white; border-color: var(--jp-rose); box-shadow: 0 4px 12px var(--jp-glow); }
+.jp-word-cats { display: flex; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+.jp-word-cat { background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-border); border-radius: 999px; padding: 0.42rem 0.95rem; font-size: 0.85rem; cursor: pointer; box-shadow: var(--glass-shadow); transition: all 0.22s var(--glass-spring); display: inline-flex; align-items: center; gap: 0.3rem; color: var(--text-secondary); font-family: inherit; }
+.jp-word-cat:hover { background: var(--glass-bg-strong); border-color: var(--glass-border-hover); color: var(--text); transform: translateY(-1px); }
+.jp-word-cat.active { background: var(--text); color: var(--bg); border-color: var(--text); box-shadow: var(--glass-shadow-hover); }
 .jp-word-cat-icon { display: inline-flex; align-items: center; justify-content: center; }
 .jp-word-cat-icon svg { width: 0.95rem; height: 0.95rem; }
 .jp-word-cat-count { font-size: 0.75rem; opacity: 0.7; margin-left: 0.2rem; }
 .jp-word-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.75rem; }
-.jp-word-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 14px; padding: 1rem 1rem 0.85rem; cursor: pointer; transition: all 0.25s; display: flex; flex-direction: column; gap: 0.35rem; position: relative; overflow: hidden; min-height: 130px; }
-.jp-word-card::before { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, var(--jp-glow), transparent 70%); opacity: 0; transition: opacity 0.25s; pointer-events: none; }
-.jp-word-card:hover { transform: translateY(-3px); border-color: var(--jp-pink); box-shadow: 0 10px 24px var(--jp-glow), 0 4px 12px var(--shadow); }
-.jp-word-card:hover::before { opacity: 1; }
-.jp-word-card.seen::after { content: '✓'; position: absolute; top: 0.5rem; right: 0.6rem; width: 18px; height: 18px; border-radius: 50%; background: var(--jp-good); color: white; font-size: 0.7rem; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.jp-word-card {
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); border-radius: 18px; padding: 1rem 1rem 0.85rem;
+  box-shadow: var(--glass-shadow); cursor: pointer; transition: transform 0.26s var(--glass-spring), box-shadow 0.26s var(--glass-spring), border-color 0.2s ease, background 0.2s ease;
+  display: flex; flex-direction: column; gap: 0.35rem; position: relative; overflow: hidden; min-height: 130px;
+}
+.jp-word-card::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--glass-sheen); pointer-events: none; }
+.jp-word-card:hover { transform: translateY(-3px); background: var(--glass-bg-strong); border-color: var(--glass-border-hover); box-shadow: var(--glass-shadow-hover); }
+.jp-word-card.seen::after { content: '✓'; position: absolute; top: 0.55rem; right: 0.65rem; width: 18px; height: 18px; border-radius: 50%; background: var(--jp-good); color: white; font-size: 0.7rem; display: flex; align-items: center; justify-content: center; font-weight: 700; }
 .jp-wc-kanji { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 0.85rem; color: var(--text-secondary); min-height: 1.2em; opacity: 0.75; }
 .jp-wc-kana { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 1.85rem; line-height: 1.1; color: var(--text); font-weight: 500; letter-spacing: 0.02em; }
 .jp-wc-romaji { font-size: 0.85rem; color: var(--jp-rose); font-weight: 600; }
 .jp-wc-meaning { font-size: 0.85rem; color: var(--text-secondary); line-height: 1.35; margin-top: auto; }
 .jp-word-quiz.hidden, .jp-word-grid.hidden, .jp-word-cats.hidden { display: none; }
-.jp-word-quiz-question { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 3.4rem; font-weight: 500; color: var(--text); line-height: 1.1; }
-.jp-word-quiz-romaji { font-size: 1rem; color: var(--text-secondary); margin-top: 0.4rem; font-style: italic; }
-#wordQuizOptions .jp-opt { font-family: -apple-system, sans-serif; font-size: 0.95rem; line-height: 1.35; padding: 0.85rem 1rem; text-align: left; }
+.jp-word-quiz-question { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 3.4rem; font-weight: 500; color: var(--text); line-height: 1.1; position: relative; z-index: 1; }
+.jp-word-quiz-romaji { font-size: 1rem; color: var(--text-secondary); margin-top: 0.4rem; font-style: italic; position: relative; z-index: 1; }
+#wordQuizOptions .jp-opt { font-family: -apple-system, sans-serif; font-size: 0.95rem; line-height: 1.35; padding: 0.9rem 1.05rem; text-align: left; }
 
 .jp-romaji-toggle { display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; user-select: none; }
 .jp-romaji-toggle input { position: absolute; opacity: 0; pointer-events: none; }
-.jp-romaji-toggle-track { display: inline-flex; width: 36px; height: 20px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 999px; position: relative; transition: all 0.2s; }
-.jp-romaji-toggle-thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-secondary); transition: all 0.2s cubic-bezier(.34,1.56,.64,1); }
-.jp-romaji-toggle input:checked ~ .jp-romaji-toggle-track { background: var(--jp-rose); border-color: var(--jp-rose); }
-.jp-romaji-toggle input:checked ~ .jp-romaji-toggle-track .jp-romaji-toggle-thumb { left: 18px; background: white; }
+.jp-romaji-toggle-track { display: inline-flex; width: 36px; height: 20px; background: var(--glass-bg-subtle); border: 1px solid var(--glass-border); border-radius: 999px; position: relative; transition: all 0.2s; }
+.jp-romaji-toggle-thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-secondary); transition: all 0.22s var(--glass-spring); }
+.jp-romaji-toggle input:checked ~ .jp-romaji-toggle-track { background: var(--text); border-color: var(--text); }
+.jp-romaji-toggle input:checked ~ .jp-romaji-toggle-track .jp-romaji-toggle-thumb { left: 18px; background: var(--bg); }
 .jp-romaji-toggle-label { font-size: 0.85rem; color: var(--text-secondary); }
 .jp-romaji-toggle:hover .jp-romaji-toggle-label { color: var(--text); }
-body.hide-romaji #panelWords .jp-wc-romaji,
-body.hide-romaji #panelWords .jp-word-quiz-romaji { display: none; }
+body.hide-romaji #panelWords .jp-wc-romaji, body.hide-romaji #panelWords .jp-word-quiz-romaji { display: none; }
 
-/* ========== Tricky (easily confused kana) ========== */
+/* ========== Tricky (easily confused kana — Liquid Glass) ========== */
 .jp-tricky-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.25rem; }
 .jp-tricky-intro { font-size: 0.9rem; color: var(--text-secondary); flex: 1; min-width: 200px; }
 .jp-tricky-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.85rem; }
-.jp-tricky-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 1rem 1rem 0.95rem; transition: all 0.2s; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 0.65rem; }
-.jp-tricky-card::before { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, var(--jp-glow), transparent 70%); opacity: 0; transition: opacity 0.25s; pointer-events: none; }
-.jp-tricky-card:hover { transform: translateY(-2px); border-color: var(--jp-pink); box-shadow: 0 8px 22px var(--shadow); }
-.jp-tricky-card:hover::before { opacity: 1; }
+.jp-tricky-card {
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); border-radius: 20px; padding: 1.05rem;
+  box-shadow: var(--glass-shadow); transition: transform 0.24s var(--glass-spring), box-shadow 0.24s var(--glass-spring), border-color 0.2s ease;
+  position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 0.65rem;
+}
+.jp-tricky-card::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--glass-sheen); pointer-events: none; }
+.jp-tricky-card > * { position: relative; z-index: 1; }
+.jp-tricky-card:hover { transform: translateY(-2px); border-color: var(--glass-border-hover); box-shadow: var(--glass-shadow-hover); }
 .jp-tricky-script { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.15em; color: var(--text-secondary); font-weight: 600; }
 .jp-tricky-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
-.jp-tricky-glyph { flex: 1; min-width: 70px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 12px; padding: 0.5rem 0.4rem 0.4rem; text-align: center; cursor: pointer; transition: all 0.2s; }
-.jp-tricky-glyph:hover { border-color: var(--jp-rose); transform: translateY(-2px); }
+.jp-tricky-glyph { flex: 1; min-width: 70px; background: var(--glass-bg-subtle); border: 1px solid var(--glass-hairline); border-radius: 14px; padding: 0.5rem 0.4rem 0.4rem; text-align: center; cursor: pointer; transition: all 0.2s var(--glass-spring); }
+.jp-tricky-glyph:hover { background: var(--glass-bg-strong); border-color: var(--glass-border-hover); transform: translateY(-2px); }
 .jp-tricky-glyph-c { font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 2.6rem; line-height: 1; color: var(--text); font-weight: 500; }
 .jp-tricky-glyph-r { font-size: 0.78rem; color: var(--jp-rose); margin-top: 0.25rem; font-weight: 600; }
 .jp-tricky-hint { font-size: 0.85rem; color: var(--text); line-height: 1.5; }
@@ -218,7 +240,7 @@ body.hide-romaji #panelWords .jp-word-quiz-romaji { display: none; }
   .jp-modal-glyph { font-size: 7rem; }
   .jp-study-actions { grid-template-columns: repeat(2, 1fr); }
   .jp-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; margin-bottom: 1rem; }
-  .jp-mode { min-width: 0; padding: 0.55rem 0.25rem; gap: 0.2rem; box-sizing: border-box; }
+  .jp-mode { min-width: 0; padding: 0.55rem 0.25rem; gap: 0.2rem; box-sizing: border-box; border-radius: 14px; }
   .jp-mode:hover { transform: none; }
   .jp-mode-icon { font-size: 1.1rem; margin-bottom: 0; }
   .jp-mode-icon svg { width: 1.15rem; height: 1.15rem; stroke-width: 2; }
@@ -242,4 +264,15 @@ body.hide-romaji #panelWords .jp-word-quiz-romaji { display: none; }
   .jp-modes { gap: 0.25rem; }
   .jp-mode { padding: 0.45rem 0.15rem; }
   .jp-mode-name { font-size: 0.68rem; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .jp-chart-cell, .jp-card-face, .jp-speak-btn, .jp-btn, .jp-quiz-mode-toggle,
+  .jp-quiz-prompt, .jp-opt, #traceBoard, .jp-trace-answer, .jp-trace-action,
+  .jp-words-toggle, .jp-word-cat, .jp-word-card, .jp-tricky-card {
+    background: var(--card-bg); backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .jp-opt.correct { background: var(--jp-good); }
+  .jp-opt.wrong { background: var(--jp-bad); }
+  .jp-word-cat.active, .jp-trace-action-primary { background: var(--text); color: var(--bg); }
 }

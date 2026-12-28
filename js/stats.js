@@ -3,6 +3,7 @@
 (function() {
   const API_BASE = InteractionsCommon.API_BASE;
   const STATS_API = `${API_BASE}/stats`;
+  const VALID_TABS = new Set(['all', 'traffic', 'visitors', 'logins', 'content']);
 
   const authRequired = document.getElementById('auth-required');
   const statsDashboard = document.getElementById('stats-dashboard');
@@ -11,8 +12,9 @@
   const loginBtn = document.getElementById('github-login-btn');
 
   let cachedData = null;
-  let activeTab = 'overview';
-  let overviewChartsRendered = false;
+  let activeTab = 'all';
+  let visitsChartRendered = false;
+  let visitorMapRendered = false;
 
   function init() {
     const authResult = InteractionsCommon.handleAuthCallback(cleanUrl);
@@ -25,37 +27,52 @@
     loginBtn?.addEventListener('click', handleLogin);
   }
 
+  function tabFromHash() {
+    const raw = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+    return VALID_TABS.has(raw) ? raw : 'all';
+  }
+
+  function ensureVisibleVisualizations() {
+    if (!cachedData) return;
+    if ((activeTab === 'all' || activeTab === 'traffic') && !visitsChartRendered) {
+      visitsChartRendered = true;
+      StatsCharts.renderVisitsChart(cachedData.visits_by_day);
+    }
+    if (activeTab === 'all' || activeTab === 'visitors') {
+      // Re-run or lazily init so Leaflet sizes cleanly after becoming visible
+      visitorMapRendered = true;
+      StatsCharts.renderVisitorMap(cachedData.visit_locations);
+    }
+  }
+
   function setActiveTab(tabName) {
-    activeTab = tabName === 'logins' ? 'logins' : 'overview';
+    activeTab = VALID_TABS.has(tabName) ? tabName : 'all';
     document.querySelectorAll('.stats-tab').forEach(btn => {
       const selected = btn.dataset.tab === activeTab;
       btn.classList.toggle('active', selected);
       btn.setAttribute('aria-selected', String(selected));
     });
-    document.getElementById('stats-tab-overview')?.classList.toggle('hidden', activeTab !== 'overview');
-    document.getElementById('stats-tab-logins')?.classList.toggle('hidden', activeTab !== 'logins');
-    if (activeTab === 'overview' && cachedData && !overviewChartsRendered) {
-      overviewChartsRendered = true;
-      StatsCharts.renderVisitsChart(cachedData.visits_by_day);
-      StatsCharts.renderVisitorMap(cachedData.visit_locations);
-    }
+    document.querySelectorAll('.stats-group').forEach(group => {
+      const show = activeTab === 'all' || group.dataset.group === activeTab;
+      group.classList.toggle('hidden', !show);
+    });
+    ensureVisibleVisualizations();
   }
 
   function bindTabs() {
     document.querySelectorAll('.stats-tab').forEach(btn => {
       btn.addEventListener('click', () => {
-        setActiveTab(btn.dataset.tab);
-        const hash = btn.dataset.tab === 'logins' ? '#logins' : '';
+        const nextTab = btn.dataset.tab;
+        setActiveTab(nextTab);
+        const hash = nextTab === 'all' ? '' : `#${nextTab}`;
         if (window.location.hash !== hash) {
           window.history.replaceState({}, document.title, window.location.pathname + window.location.search + hash);
         }
       });
     });
-    if (window.location.hash === '#logins') {
-      setActiveTab('logins');
-    }
+    setActiveTab(tabFromHash());
     window.addEventListener('hashchange', () => {
-      setActiveTab(window.location.hash === '#logins' ? 'logins' : 'overview');
+      setActiveTab(tabFromHash());
     });
   }
 
@@ -129,28 +146,43 @@
     }
   }
 
+  function setText(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  }
+
   function renderStats(data) {
     const visitsByType = data.visits_by_type || calculateVisitsByType(data.visit_locations);
 
-    document.getElementById('stat-total-visits').textContent = formatNumber(visitsByType.total || 0);
-    document.getElementById('stat-blog-visits').textContent = formatNumber(visitsByType.blogs || 0);
-    document.getElementById('stat-thoughts-visits').textContent = formatNumber(visitsByType.thoughts || 0);
-    document.getElementById('stat-diffchecker-visits').textContent = formatNumber(visitsByType.diffchecker || 0);
-    document.getElementById('stat-other-visits').textContent = formatNumber(visitsByType.other || 0);
+    setText('stat-total-visits', formatNumber(visitsByType.total || 0));
+    setText('stat-blog-visits', formatNumber(visitsByType.blogs || 0));
+    setText('stat-thoughts-visits', formatNumber(visitsByType.thoughts || 0));
+    setText('stat-diffchecker-visits', formatNumber(visitsByType.diffchecker || 0));
+    setText('stat-other-visits', formatNumber(visitsByType.other || 0));
 
+    renderContentSummary(data);
     renderVisitorDetails(data.visit_locations);
     renderVisitsByPage(data.visits_by_page);
     StatsCharts.renderCountryGrid(data.visits_by_country);
     renderBlogTable(data.blog_stats);
     renderGitHubLogins(data);
 
-    if (activeTab === 'overview') {
-      overviewChartsRendered = true;
-      StatsCharts.renderVisitsChart(data.visits_by_day);
-      StatsCharts.renderVisitorMap(data.visit_locations);
-    } else {
-      overviewChartsRendered = false;
-    }
+    visitsChartRendered = false;
+    visitorMapRendered = false;
+    ensureVisibleVisualizations();
+  }
+
+  function renderContentSummary(data) {
+    const totals = data.totals || {};
+    const blogStats = data.blog_stats || [];
+    const fallbackBlogLikes = blogStats.reduce((sum, b) => sum + (b.likes || 0), 0);
+    const fallbackBlogComments = blogStats.reduce((sum, b) => sum + (b.comment_count || 0), 0);
+
+    setText('stat-thoughts-posts', formatNumber(totals.posts || 0));
+    setText('stat-thoughts-likes', formatNumber(totals.thoughts_likes || 0));
+    setText('stat-thoughts-comments', formatNumber(totals.thoughts_comments || 0));
+    setText('stat-blog-likes', formatNumber(totals.blog_likes != null ? totals.blog_likes : fallbackBlogLikes));
+    setText('stat-blog-comments', formatNumber(totals.blog_comments != null ? totals.blog_comments : fallbackBlogComments));
   }
 
   function renderUserCell(username, avatarUrl) {
@@ -174,12 +206,9 @@
     const uniqueCount = totals.unique_users != null ? totals.unique_users : users.length;
     const totalCount = totals.total_logins != null ? totals.total_logins : recent.length;
 
-    const uniqEl = document.getElementById('stat-unique-users');
-    const totEl = document.getElementById('stat-total-logins');
-    const badgeEl = document.getElementById('tab-users-badge');
-    if (uniqEl) uniqEl.textContent = formatNumber(uniqueCount);
-    if (totEl) totEl.textContent = formatNumber(totalCount);
-    if (badgeEl) badgeEl.textContent = formatNumber(uniqueCount);
+    setText('stat-unique-users', formatNumber(uniqueCount));
+    setText('stat-total-logins', formatNumber(totalCount));
+    setText('tab-users-badge', formatNumber(uniqueCount));
 
     const usersTbody = document.querySelector('#github-users-table tbody');
     if (usersTbody) {
@@ -312,11 +341,16 @@
     setTimeout(() => { toast.remove(); }, 5000);
   }
 
-  // Re-render only the chart using cached data when theme toggles (no refetch, no duplicate listeners)
+  // Re-render chart with cached data when theme toggles (or defer if traffic group is hidden)
   const observer = new MutationObserver((mutations) => {
     for (const mutation of mutations) {
       if (mutation.attributeName === 'data-theme' && cachedData) {
-        StatsCharts.renderVisitsChart(cachedData.visits_by_day);
+        if (activeTab === 'all' || activeTab === 'traffic') {
+          visitsChartRendered = true;
+          StatsCharts.renderVisitsChart(cachedData.visits_by_day);
+        } else {
+          visitsChartRendered = false;
+        }
       }
     }
   });

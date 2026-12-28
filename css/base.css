@@ -1,6 +1,53 @@
-/* Base CSS - Variables, Reset, Typography, Animations */
-:root { --bg: #faf9f7; --text: #1a1a2e; --text-secondary: #64748b; --accent: #525252; --accent-hover: #374151; --accent-gradient: linear-gradient(135deg, #525252 0%, #404040 100%); --border: #e8e6e1; --code-bg: #f4f3f0; --card-bg: #ffffff; --shadow: rgba(0,0,0,0.06); --header-bg: rgba(250, 249, 247, 0.85); }
-[data-theme="dark"] { --bg: #161616; --text: #d4d4d8; --text-secondary: #a1a1aa; --accent: #a3a3a3; --accent-hover: #d4d4d4; --accent-gradient: linear-gradient(135deg, #a3a3a3 0%, #d4d4d4 100%); --border: #2e2e2e; --code-bg: #1e1e1e; --card-bg: #1c1c1c; --shadow: rgba(0,0,0,0.4); --header-bg: rgba(22, 22, 22, 0.85); }
+/* Base CSS - Variables (synced with css/main.css), Reset, Typography, Animations */
+:root {
+  --bg: #faf9f7;
+  --text: #1a1a2e;
+  --text-secondary: #64748b;
+  --accent: #525252;
+  --accent-hover: #374151;
+  --accent-gradient: linear-gradient(135deg, #525252 0%, #404040 100%);
+  --border: #e8e6e1;
+  --code-bg: #f4f3f0;
+  --card-bg: #ffffff;
+  --shadow: rgba(0,0,0,0.06);
+  --header-bg: rgba(250, 249, 247, 0.85);
+  --glass-bg: rgba(255, 255, 255, 0.56);
+  --glass-bg-strong: rgba(255, 255, 255, 0.80);
+  --glass-bg-subtle: rgba(255, 255, 255, 0.40);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-border-hover: rgba(255, 255, 255, 0.95);
+  --glass-hairline: rgba(15, 23, 42, 0.08);
+  --glass-shadow: 0 12px 34px rgba(15, 23, 42, 0.07), 0 2px 8px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.90), inset 0 -1px 0 rgba(255, 255, 255, 0.30);
+  --glass-shadow-hover: 0 18px 44px rgba(15, 23, 42, 0.11), 0 4px 12px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 0 rgba(255, 255, 255, 0.38);
+  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.08) 38%, transparent 64%);
+  --glass-blur: blur(24px) saturate(185%);
+  --glass-blur-strong: blur(30px) saturate(200%);
+  --glass-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-theme="dark"] {
+  --bg: #161616;
+  --text: #d4d4d8;
+  --text-secondary: #a1a1aa;
+  --accent: #a3a3a3;
+  --accent-hover: #d4d4d4;
+  --accent-gradient: linear-gradient(135deg, #a3a3a3 0%, #d4d4d4 100%);
+  --border: #2e2e2e;
+  --code-bg: #1e1e1e;
+  --card-bg: #1c1c1c;
+  --shadow: rgba(0,0,0,0.4);
+  --header-bg: rgba(22, 22, 22, 0.85);
+  --glass-bg: rgba(34, 36, 44, 0.54);
+  --glass-bg-strong: rgba(28, 30, 38, 0.82);
+  --glass-bg-subtle: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-border-hover: rgba(255, 255, 255, 0.28);
+  --glass-hairline: rgba(255, 255, 255, 0.09);
+  --glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.42), 0 2px 10px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  --glass-shadow-hover: 0 22px 52px rgba(0, 0, 0, 0.52), 0 4px 14px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.30), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 38%, transparent 64%);
+  --glass-blur: blur(26px) saturate(190%);
+  --glass-blur-strong: blur(32px) saturate(210%);
+}
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; }

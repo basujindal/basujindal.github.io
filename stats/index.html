@@ -51,181 +51,171 @@
 
         <!-- Stats Content -->
         <div id="stats-content" class="stats-content hidden">
-          <!-- Dashboard Tabs -->
-          <div class="stats-tabs" role="tablist" aria-label="Stats views">
-            <button type="button" class="stats-tab active" data-tab="overview" role="tab" aria-selected="true" aria-controls="stats-tab-overview">
-              Overview
+          <!-- Category Filter Tabs (All shown by default; click any category to focus) -->
+          <div class="stats-tabs" role="tablist" aria-label="Stats categories">
+            <button type="button" class="stats-tab active" data-tab="all" role="tab" aria-selected="true" aria-controls="stats-group-traffic stats-group-visitors stats-group-logins stats-group-content">
+              All
             </button>
-            <button type="button" class="stats-tab" data-tab="logins" role="tab" aria-selected="false" aria-controls="stats-tab-logins">
-              GitHub Logins &amp; Users
+            <button type="button" class="stats-tab" data-tab="traffic" role="tab" aria-selected="false" aria-controls="stats-group-traffic">
+              Traffic
+            </button>
+            <button type="button" class="stats-tab" data-tab="visitors" role="tab" aria-selected="false" aria-controls="stats-group-visitors">
+              Visitors &amp; Geo
+            </button>
+            <button type="button" class="stats-tab" data-tab="logins" role="tab" aria-selected="false" aria-controls="stats-group-logins">
+              GitHub Users
               <span class="stats-tab-badge" id="tab-users-badge">0</span>
             </button>
+            <button type="button" class="stats-tab" data-tab="content" role="tab" aria-selected="false" aria-controls="stats-group-content">
+              Content
+            </button>
           </div>
 
-          <div id="stats-tab-overview" class="stats-tab-panel" role="tabpanel">
-          <!-- Overview Cards -->
-          <section class="stats-section fade-in">
-            <h2 class="section-title">Visits by Page Type</h2>
-            <div class="stats-grid stats-grid-5">
-              <div class="stat-card accent-orange" data-stat="total_visits">
-                <div class="stat-icon">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                    <circle cx="12" cy="12" r="3"/>
-                  </svg>
+          <!-- Group 1: Traffic -->
+          <div id="stats-group-traffic" class="stats-group" data-group="traffic">
+            <section class="stats-section fade-in">
+              <h2 class="section-title">Visits by Page Type</h2>
+              <div class="stats-grid stats-grid-5">
+                <div class="stat-card accent-orange" data-stat="total_visits">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-total-visits">-</span>
+                    <span class="stat-label">Total</span>
+                  </div>
                 </div>
-                <div class="stat-info">
-                  <span class="stat-value" id="stat-total-visits">-</span>
-                  <span class="stat-label">Total</span>
+                <div class="stat-card" data-stat="blog_visits">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                      <polyline points="14 2 14 8 20 8"/>
+                      <line x1="16" y1="13" x2="8" y2="13"/>
+                      <line x1="16" y1="17" x2="8" y2="17"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-blog-visits">-</span>
+                    <span class="stat-label">Blogs</span>
+                  </div>
+                </div>
+                <div class="stat-card" data-stat="thoughts_visits">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-thoughts-visits">-</span>
+                    <span class="stat-label">Thoughts</span>
+                  </div>
+                </div>
+                <div class="stat-card" data-stat="diffchecker_visits">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8z"/>
+                      <polyline points="16 3 16 8 21 8"/>
+                      <line x1="8" y1="12" x2="16" y2="12"/>
+                      <line x1="8" y1="16" x2="16" y2="16"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-diffchecker-visits">-</span>
+                    <span class="stat-label">Diff Checker</span>
+                  </div>
+                </div>
+                <div class="stat-card" data-stat="other_visits">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="10"/>
+                      <line x1="12" y1="8" x2="12" y2="12"/>
+                      <line x1="12" y1="16" x2="12.01" y2="16"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-other-visits">-</span>
+                    <span class="stat-label">Other</span>
+                  </div>
                 </div>
               </div>
-              <div class="stat-card" data-stat="blog_visits">
-                <div class="stat-icon">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                    <polyline points="14 2 14 8 20 8"/>
-                    <line x1="16" y1="13" x2="8" y2="13"/>
-                    <line x1="16" y1="17" x2="8" y2="17"/>
-                  </svg>
-                </div>
-                <div class="stat-info">
-                  <span class="stat-value" id="stat-blog-visits">-</span>
-                  <span class="stat-label">Blogs</span>
-                </div>
-              </div>
-              <div class="stat-card" data-stat="thoughts_visits">
-                <div class="stat-icon">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                  </svg>
-                </div>
-                <div class="stat-info">
-                  <span class="stat-value" id="stat-thoughts-visits">-</span>
-                  <span class="stat-label">Thoughts</span>
-                </div>
-              </div>
-              <div class="stat-card" data-stat="diffchecker_visits">
-                <div class="stat-icon">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8z"/>
-                    <polyline points="16 3 16 8 21 8"/>
-                    <line x1="8" y1="12" x2="16" y2="12"/>
-                    <line x1="8" y1="16" x2="16" y2="16"/>
-                  </svg>
-                </div>
-                <div class="stat-info">
-                  <span class="stat-value" id="stat-diffchecker-visits">-</span>
-                  <span class="stat-label">Diff Checker</span>
-                </div>
-              </div>
-              <div class="stat-card" data-stat="other_visits">
-                <div class="stat-icon">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10"/>
-                    <line x1="12" y1="8" x2="12" y2="12"/>
-                    <line x1="12" y1="16" x2="12.01" y2="16"/>
-                  </svg>
-                </div>
-                <div class="stat-info">
-                  <span class="stat-value" id="stat-other-visits">-</span>
-                  <span class="stat-label">Other</span>
-                </div>
-              </div>
-            </div>
-          </section>
+            </section>
 
-          <!-- Visitor Details -->
-          <section class="stats-section fade-in fade-in-delay-1">
-            <h2 class="section-title collapsible" id="visitor-details-toggle">
-              <span>Visitor Details</span>
-              <svg class="collapse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="6 9 12 15 18 9"/>
-              </svg>
-            </h2>
-            <div class="collapsible-content" id="visitor-details-content">
-              <div class="table-container table-scrollable">
-                <table class="stats-table" id="visitor-table">
-                  <thead>
-                    <tr>
-                      <th>Time</th>
-                      <th>IP</th>
-                      <th>Location</th>
-                      <th>Country</th>
-                      <th>Page</th>
-                      <th>User Agent</th>
-                    </tr>
-                  </thead>
-                  <tbody></tbody>
-                </table>
+            <section class="stats-section fade-in fade-in-delay-1">
+              <h2 class="section-title">Visits Over Time</h2>
+              <div class="chart-container">
+                <canvas id="activity-chart"></canvas>
               </div>
-            </div>
-          </section>
+            </section>
 
-          <!-- Visits Over Time Chart -->
-          <section class="stats-section fade-in fade-in-delay-2">
-            <h2 class="section-title">Visits Over Time</h2>
-            <div class="chart-container">
-              <canvas id="activity-chart"></canvas>
-            </div>
-          </section>
-
-          <!-- Visits by Page -->
-          <section class="stats-section fade-in fade-in-delay-2">
-            <h2 class="section-title collapsible collapsed" id="visits-by-page-toggle">
-              <span>Visits by Page</span>
-              <svg class="collapse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="6 9 12 15 18 9"/>
-              </svg>
-            </h2>
-            <div class="collapsible-content collapsed" id="visits-by-page-content">
-              <div class="table-container">
-                <table class="stats-table" id="visits-by-page-table">
-                  <thead>
-                    <tr>
-                      <th>Page</th>
-                      <th>Visits</th>
-                    </tr>
-                  </thead>
-                  <tbody></tbody>
-                </table>
+            <section class="stats-section fade-in fade-in-delay-2">
+              <h2 class="section-title collapsible collapsed" id="visits-by-page-toggle">
+                <span>Visits by Page</span>
+                <svg class="collapse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9"/>
+                </svg>
+              </h2>
+              <div class="collapsible-content collapsed" id="visits-by-page-content">
+                <div class="table-container">
+                  <table class="stats-table" id="visits-by-page-table">
+                    <thead>
+                      <tr>
+                        <th>Page</th>
+                        <th>Visits</th>
+                      </tr>
+                    </thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-          </section>
-
-          <!-- Visitor Map -->
-          <section class="stats-section fade-in fade-in-delay-2">
-            <h2 class="section-title">Visitor Locations</h2>
-            <div class="map-container">
-              <div id="visitor-map"></div>
-            </div>
-          </section>
-
-          <!-- Visits by Country -->
-          <section class="stats-section fade-in fade-in-delay-2">
-            <h2 class="section-title">Visits by Country</h2>
-            <div class="country-grid" id="country-grid"></div>
-          </section>
-
-          <!-- Blog Performance -->
-          <section class="stats-section fade-in fade-in-delay-2">
-            <h2 class="section-title">Blog Performance</h2>
-            <div class="table-container">
-              <table class="stats-table" id="blog-table">
-                <thead>
-                  <tr>
-                    <th>Blog Post</th>
-                    <th>Likes</th>
-                    <th>Comments</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </section>
+            </section>
           </div>
 
-          <!-- GitHub Logins & Users Tab -->
-          <div id="stats-tab-logins" class="stats-tab-panel hidden" role="tabpanel">
+          <!-- Group 2: Visitors & Geo -->
+          <div id="stats-group-visitors" class="stats-group" data-group="visitors">
+            <section class="stats-section fade-in fade-in-delay-1">
+              <h2 class="section-title collapsible" id="visitor-details-toggle">
+                <span>Visitor Details</span>
+                <svg class="collapse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9"/>
+                </svg>
+              </h2>
+              <div class="collapsible-content" id="visitor-details-content">
+                <div class="table-container table-scrollable">
+                  <table class="stats-table" id="visitor-table">
+                    <thead>
+                      <tr>
+                        <th>Time</th>
+                        <th>IP</th>
+                        <th>Location</th>
+                        <th>Country</th>
+                        <th>Page</th>
+                        <th>User Agent</th>
+                      </tr>
+                    </thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <section class="stats-section fade-in fade-in-delay-2">
+              <h2 class="section-title">Visitor Locations</h2>
+              <div class="map-container">
+                <div id="visitor-map"></div>
+              </div>
+            </section>
+
+            <section class="stats-section fade-in fade-in-delay-2">
+              <h2 class="section-title">Visits by Country</h2>
+              <div class="country-grid" id="country-grid"></div>
+            </section>
+          </div>
+
+          <!-- Group 3: GitHub Users -->
+          <div id="stats-group-logins" class="stats-group" data-group="logins">
             <section class="stats-section fade-in">
               <h2 class="section-title">GitHub Authentication Summary</h2>
               <div class="stats-grid stats-grid-2">
@@ -284,6 +274,89 @@
                     <tr>
                       <th>User</th>
                       <th>Time</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+
+          <!-- Group 4: Content -->
+          <div id="stats-group-content" class="stats-group" data-group="content">
+            <section class="stats-section fade-in">
+              <h2 class="section-title">Content Summary</h2>
+              <div class="stats-grid stats-grid-5">
+                <div class="stat-card accent-purple" data-stat="posts">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-thoughts-posts">-</span>
+                    <span class="stat-label">Thoughts Posts</span>
+                  </div>
+                </div>
+                <div class="stat-card accent-red" data-stat="thoughts_likes">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-thoughts-likes">-</span>
+                    <span class="stat-label">Thoughts Likes</span>
+                  </div>
+                </div>
+                <div class="stat-card accent-blue" data-stat="thoughts_comments">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-thoughts-comments">-</span>
+                    <span class="stat-label">Thoughts Comments</span>
+                  </div>
+                </div>
+                <div class="stat-card accent-red" data-stat="blog_likes">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-blog-likes">-</span>
+                    <span class="stat-label">Blog Likes</span>
+                  </div>
+                </div>
+                <div class="stat-card accent-green" data-stat="blog_comments">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                      <polyline points="14 2 14 8 20 8"/>
+                      <line x1="16" y1="13" x2="8" y2="13"/>
+                      <line x1="16" y1="17" x2="8" y2="17"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-blog-comments">-</span>
+                    <span class="stat-label">Blog Comments</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="stats-section fade-in fade-in-delay-1">
+              <h2 class="section-title">Blog Performance</h2>
+              <div class="table-container">
+                <table class="stats-table" id="blog-table">
+                  <thead>
+                    <tr>
+                      <th>Blog Post</th>
+                      <th>Likes</th>
+                      <th>Comments</th>
                     </tr>
                   </thead>
                   <tbody></tbody>
