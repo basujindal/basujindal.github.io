@@ -1,5 +1,5 @@
 const CACHE_NAME = 'basujindal-v4';
-const STATIC_CACHE = 'static-v10';
+const STATIC_CACHE = 'static-v11';
 const CDN_CACHE = 'cdn-v1';
 const BLOG_CACHE = 'blog-v1';
 
@@ -57,8 +57,14 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Same-origin static assets (CSS, JS, images, audio, fonts) - stale-while-revalidate
-  if (/\.(css|js|png|jpg|jpeg|webp|gif|svg|ico|woff2?|mp3)$/.test(url.pathname)) {
+  // Same-origin CSS and JS - network-first so updates apply immediately on reload
+  if (/\.(css|js)$/.test(url.pathname)) {
+    event.respondWith(networkFirst(request, STATIC_CACHE, event));
+    return;
+  }
+
+  // Same-origin media and font assets - stale-while-revalidate
+  if (/\.(png|jpg|jpeg|webp|gif|svg|ico|woff2?|mp3)$/.test(url.pathname)) {
     event.respondWith(staleWhileRevalidate(request, STATIC_CACHE, event));
     return;
   }
@@ -92,7 +98,7 @@ async function staleWhileRevalidate(request, cacheName, event) {
 
   const fetchPromise = fetch(request).then(response => {
     if (response.ok) {
-      cache.put(request, response.clone());
+      return cache.put(request, response.clone()).then(() => response);
     }
     return response;
   }).catch(() => cached || new Response('Offline', { status: 503, statusText: 'Service Unavailable' }));

@@ -25,28 +25,28 @@
   --glass-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 [data-theme="dark"] {
-  --bg: #161616;
-  --text: #d4d4d8;
-  --text-secondary: #a1a1aa;
-  --accent: #a3a3a3;
-  --accent-hover: #d4d4d4;
-  --accent-gradient: linear-gradient(135deg, #a3a3a3 0%, #d4d4d4 100%);
-  --border: #2e2e2e;
-  --code-bg: #1e1e1e;
-  --card-bg: #1c1c1c;
-  --shadow: rgba(0,0,0,0.4);
-  --header-bg: rgba(22, 22, 22, 0.85);
-  --glass-bg: rgba(34, 36, 44, 0.54);
-  --glass-bg-strong: rgba(28, 30, 38, 0.82);
-  --glass-bg-subtle: rgba(255, 255, 255, 0.06);
-  --glass-border: rgba(255, 255, 255, 0.16);
-  --glass-border-hover: rgba(255, 255, 255, 0.28);
-  --glass-hairline: rgba(255, 255, 255, 0.09);
-  --glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.42), 0 2px 10px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
-  --glass-shadow-hover: 0 22px 52px rgba(0, 0, 0, 0.52), 0 4px 14px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.30), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
-  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 38%, transparent 64%);
-  --glass-blur: blur(26px) saturate(190%);
-  --glass-blur-strong: blur(32px) saturate(210%);
+  --bg: #0c0c0e;
+  --text: #f5f5f7;
+  --text-secondary: #b4b4be;
+  --accent: #e4e4e7;
+  --accent-hover: #ffffff;
+  --accent-gradient: linear-gradient(135deg, #32323c 0%, #23232b 100%);
+  --border: #2a2a32;
+  --code-bg: #18181d;
+  --card-bg: #141418;
+  --shadow: rgba(0, 0, 0, 0.55);
+  --header-bg: rgba(18, 18, 22, 0.88);
+  --glass-bg: rgba(20, 20, 25, 0.88);
+  --glass-bg-strong: rgba(26, 26, 33, 0.96);
+  --glass-bg-subtle: rgba(255, 255, 255, 0.055);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-border-hover: rgba(255, 255, 255, 0.24);
+  --glass-hairline: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.58), 0 2px 8px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 -1px 0 rgba(255, 255, 255, 0.03);
+  --glass-shadow-hover: 0 18px 42px rgba(0, 0, 0, 0.68), 0 4px 12px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.035) 0%, transparent 45%);
+  --glass-blur: blur(22px) saturate(160%);
+  --glass-blur-strong: blur(28px) saturate(180%);
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
