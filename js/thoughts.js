@@ -7,9 +7,13 @@
 
   const {
     API_BASE, getAuthState, clearAuthState, formatTimeAgo,
-    getInitials, escapeHtml, safeUrl, processContent, loadTwitterWidgets
+    getInitials, escapeHtml, safeUrl, safeAvatarUrl, processContent, loadTwitterWidgets
   } = InteractionsCommon;
   const { showToast, showModal, closeModal, showLoading } = window.ThoughtsUI;
+  const cssEscape = (v) => (window.CSS && typeof window.CSS.escape === 'function')
+    ? window.CSS.escape(String(v))
+    : String(v).replace(/["\\]/g, '\\$&');
+  const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 
   const GITHUB_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>';
   const SMILE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>';
@@ -17,7 +21,7 @@
   const HEART_PATH = 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z';
 
   function avatarInner(user) {
-    const clean = safeUrl(user && user.avatar);
+    const clean = safeAvatarUrl(user && user.avatar);
     if (clean) {
       return `<img src="${escapeHtml(clean)}" alt="${escapeHtml(user.name || 'You')}">`;
     }
@@ -25,7 +29,7 @@
   }
 
   function renderPersonAvatar(avatarUrl, name) {
-    const clean = safeUrl(avatarUrl);
+    const clean = safeAvatarUrl(avatarUrl);
     if (clean) {
       return `<img src="${escapeHtml(clean)}" alt="${escapeHtml(name || 'User')}">`;
     }
@@ -95,32 +99,42 @@
 
   document.addEventListener('DOMContentLoaded', init);
 
-  function init() {
-    handleAuthCallback();
+  async function init() {
+    const authRes = handleAuthCallback();
     setupEventListeners();
+    if (authRes && authRes.pendingAuthSync) {
+      await authRes.promise;
+      applyLocalAuth();
+    }
     updateAuthUI();
     loadPosts();
     if (authToken && isOwner) {
       initOwnerNotifications();
     }
+    window.addEventListener('auth-state-changed', (e) => {
+      if (!e.detail || !e.detail.changed) return;
+      const wasAuth = !!authToken, wasOwner = !!isOwner;
+      applyLocalAuth();
+      updateAuthUI();
+      if (!!authToken !== wasAuth) loadPosts();
+      if (authToken && isOwner && !wasOwner) initOwnerNotifications();
+    });
+  }
+
+  function applyLocalAuth() {
+    const authState = getAuthState();
+    authToken = InteractionsCommon.isLoggedIn();
+    isOwner = authState.isOwner;
+    currentUser = authState.user;
   }
 
   function handleAuthCallback() {
     const result = InteractionsCommon.handleAuthCallback();
-    if (result) {
-      if (result.success) {
-        authToken = true;
-        isOwner = result.isOwner;
-        currentUser = result.user;
-      } else if (result.error) {
-        showToast(result.error, 'error');
-      }
-    } else {
-      const authState = getAuthState();
-      authToken = InteractionsCommon.isLoggedIn();
-      isOwner = authState.isOwner;
-      currentUser = authState.user;
+    if (result && result.error) {
+      showToast(result.error, 'error');
     }
+    applyLocalAuth();
+    return result;
   }
 
   function updateAuthUI() {
@@ -291,15 +305,14 @@
       if (targetUrl) {
         try {
           const u = new URL(targetUrl, window.location.origin);
+          if (u.origin !== window.location.origin) return;
           if (u.pathname === window.location.pathname && u.hash) {
             notifyPopover?.classList.add('hidden');
             notifyBtn?.setAttribute('aria-expanded', 'false');
             scrollToHashPost(u.hash);
             return;
           }
-          if (u.protocol === 'http:' || u.protocol === 'https:') {
-            window.location.href = u.href;
-          }
+          window.location.href = u.href;
         } catch {}
       }
     });
@@ -531,7 +544,7 @@
         post.comment_count = allComments.length;
       }
 
-      const commentsContainer = document.querySelector(`.post-comments[data-post-id="${postId}"]`);
+      const commentsContainer = document.querySelector(`.post-comments[data-post-id="${cssEscape(postId)}"]`);
       if (commentsContainer) {
         const inputContainer = commentsContainer.querySelector('.comment-input-container');
         commentsContainer.innerHTML = allComments.map(c => renderCommentHTML(c, postId)).join('');
@@ -563,7 +576,7 @@
   function handleEditPost(postId) {
     const post = posts.find(p => String(p.id) === String(postId));
     if (!post) return;
-    const postCard = document.querySelector(`.post-card[data-post-id="${postId}"]`);
+    const postCard = document.querySelector(`.post-card[data-post-id="${cssEscape(postId)}"]`);
     const contentEl = postCard?.querySelector('.post-content');
     if (!contentEl) return;
     // Prevent opening duplicate inline editors
@@ -645,7 +658,7 @@
 
   async function handleLike(postId) {
     if (pendingPostLikes.has(postId)) return;
-    const btn = document.querySelector(`.like-btn[data-post-id="${postId}"]`);
+    const btn = document.querySelector(`.like-btn[data-post-id="${cssEscape(postId)}"]`);
     if (!btn) return;
     pendingPostLikes.add(postId);
 
@@ -687,7 +700,7 @@
 
   async function handleCommentLike(commentId, postId) {
     if (pendingCommentLikes.has(commentId)) return;
-    const btn = document.querySelector(`.comment-like-btn[data-comment-id="${commentId}"]`);
+    const btn = document.querySelector(`.comment-like-btn[data-comment-id="${cssEscape(commentId)}"]`);
     if (!btn) return;
     pendingCommentLikes.add(commentId);
 
@@ -729,7 +742,7 @@
   }
 
   function toggleComments(postId) {
-    const section = document.querySelector(`.post-comments[data-post-id="${postId}"]`);
+    const section = document.querySelector(`.post-comments[data-post-id="${cssEscape(postId)}"]`);
     if (!section) return;
     const nowHidden = section.classList.toggle('hidden');
     if (nowHidden) {
@@ -741,7 +754,8 @@
   }
 
   async function submitComment(postId) {
-    const input = document.querySelector(`.comment-input[data-post-id="${postId}"]`);
+    const escPostId = cssEscape(postId);
+    const input = document.querySelector(`.comment-input[data-post-id="${escPostId}"]`);
     if (!input) return;
     const text = input.value.trim();
     if (!text) return;
@@ -752,7 +766,7 @@
       return;
     }
 
-    const submitBtn = document.querySelector(`.comment-submit[data-post-id="${postId}"]`);
+    const submitBtn = document.querySelector(`.comment-submit[data-post-id="${escPostId}"]`);
     if (submitBtn.disabled) return;
     submitBtn.disabled = true;
     submitBtn.textContent = 'Posting...';
@@ -775,14 +789,14 @@
         post.comment_count = (post.comment_count || 0) + 1;
       }
 
-      const commentsSection = document.querySelector(`.post-comments[data-post-id="${postId}"]`);
+      const commentsSection = document.querySelector(`.post-comments[data-post-id="${escPostId}"]`);
       const inputContainer = commentsSection?.querySelector('.comment-input-container');
       if (inputContainer) {
         inputContainer.insertAdjacentHTML('beforebegin', renderCommentHTML(newComment, postId));
       }
 
       input.value = '';
-      const countSpan = document.querySelector(`.comment-btn[data-post-id="${postId}"] .post-action-count`);
+      const countSpan = document.querySelector(`.comment-btn[data-post-id="${escPostId}"] .post-action-count`);
       if (countSpan) countSpan.textContent = String((parseInt(countSpan.textContent, 10) || 0) + 1);
       showToast('Comment posted!', 'success');
     } catch (error) {
@@ -802,7 +816,7 @@
       if (response.status === 401 || response.status === 403) { showToast('You do not have permission to delete this post.', 'error'); return; }
       if (!response.ok) throw new Error('Failed to delete post');
 
-      document.querySelector(`.post-card[data-post-id="${postId}"]`)?.remove();
+      document.querySelector(`.post-card[data-post-id="${cssEscape(postId)}"]`)?.remove();
       posts = posts.filter(p => String(p.id) !== String(postId));
       openCommentPostIds.delete(String(postId));
       if (posts.length === 0) renderPosts();
@@ -821,13 +835,13 @@
       if (response.status === 401 || response.status === 403) { showToast('You do not have permission to delete this comment.', 'error'); return; }
       if (!response.ok) throw new Error('Failed to delete comment');
 
-      document.querySelector(`.comment[data-comment-id="${commentId}"]`)?.remove();
+      document.querySelector(`.comment[data-comment-id="${cssEscape(commentId)}"]`)?.remove();
       const post = posts.find(p => String(p.id) === String(postId));
       if (post) {
         post.comments = (post.comments || []).filter(c => String(c.id) !== String(commentId));
         post.comment_count = Math.max(0, (post.comment_count || 1) - 1);
       }
-      const countSpan = document.querySelector(`.comment-btn[data-post-id="${postId}"] .post-action-count`);
+      const countSpan = document.querySelector(`.comment-btn[data-post-id="${cssEscape(postId)}"] .post-action-count`);
       if (countSpan) {
         const count = Math.max(0, (parseInt(countSpan.textContent, 10) || 0) - 1);
         countSpan.textContent = count > 0 ? String(count) : '';
@@ -884,7 +898,10 @@
   function processImageFiles(files) {
     const MAX_FILE_SIZE = 20 * 1024 * 1024;
     files.slice(0, 4 - selectedImages.length).forEach(file => {
-      if (!file.type.startsWith('image/')) return;
+      if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+        showToast('Only JPEG, PNG, GIF, and WebP images are supported.', 'error');
+        return;
+      }
       if (file.size > MAX_FILE_SIZE) {
         showToast(`Image "${file.name}" is too large (${(file.size / (1024 * 1024)).toFixed(1)}MB). Maximum size is 20MB.`, 'error');
         return;
@@ -900,13 +917,22 @@
     reader.onload = e => {
       const preview = document.createElement('div');
       preview.className = 'image-preview';
-      preview.innerHTML = `<img src="${e.target.result}" alt="Preview"><button class="image-preview-remove" type="button" aria-label="Remove image">&times;</button>`;
-      preview.querySelector('.image-preview-remove').addEventListener('click', () => {
+      const img = document.createElement('img');
+      img.src = typeof e.target.result === 'string' ? e.target.result : '';
+      img.alt = 'Preview';
+      const removeBtn = document.createElement('button');
+      removeBtn.className = 'image-preview-remove';
+      removeBtn.type = 'button';
+      removeBtn.setAttribute('aria-label', 'Remove image');
+      removeBtn.textContent = '\u00d7';
+      removeBtn.addEventListener('click', () => {
         const idx = selectedImages.indexOf(file);
         if (idx > -1) selectedImages.splice(idx, 1);
         preview.remove();
         updateSubmitButton();
       });
+      preview.appendChild(img);
+      preview.appendChild(removeBtn);
       imagePreviewContainer.appendChild(preview);
     };
     reader.readAsDataURL(file);

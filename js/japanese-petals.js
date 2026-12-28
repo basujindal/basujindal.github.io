@@ -13,26 +13,14 @@
 
   // Light vs dark theme petal palettes: [stemBase, tip, vein]
   const PALETTES = {
-    light: {
-      alphaScale: 0.88,
-      sheen: 'rgba(255, 255, 255, 0.45)',
-      colors: [
-        ['#f48fb1', '#ffe4ee', 'rgba(216, 90, 134, 0.32)'],
-        ['#f7a1c0', '#fff0f6', 'rgba(216, 90, 134, 0.28)'],
-        ['#ec7aa4', '#ffd8e7', 'rgba(194, 72, 118, 0.30)'],
-        ['#f9b6ce', '#fff6f9', 'rgba(210, 100, 140, 0.25)'],
-      ],
-    },
-    dark: {
-      alphaScale: 0.74,
-      sheen: 'rgba(255, 240, 248, 0.35)',
-      colors: [
-        ['#ff9abb', '#ffe3ee', 'rgba(255, 130, 170, 0.30)'],
-        ['#ffb3cc', '#fff0f6', 'rgba(255, 150, 185, 0.25)'],
-        ['#f782aa', '#ffd0e1', 'rgba(240, 100, 148, 0.28)'],
-        ['#ffc7da', '#fff5f8', 'rgba(255, 165, 195, 0.24)'],
-      ],
-    },
+    light: { alphaScale: 0.88, sheen: 'rgba(255, 255, 255, 0.45)', colors: [
+      ['#f48fb1', '#ffe4ee', 'rgba(216, 90, 134, 0.32)'], ['#f7a1c0', '#fff0f6', 'rgba(216, 90, 134, 0.28)'],
+      ['#ec7aa4', '#ffd8e7', 'rgba(194, 72, 118, 0.30)'], ['#f9b6ce', '#fff6f9', 'rgba(210, 100, 140, 0.25)'],
+    ] },
+    dark: { alphaScale: 0.74, sheen: 'rgba(255, 240, 248, 0.35)', colors: [
+      ['#ff9abb', '#ffe3ee', 'rgba(255, 130, 170, 0.30)'], ['#ffb3cc', '#fff0f6', 'rgba(255, 150, 185, 0.25)'],
+      ['#f782aa', '#ffd0e1', 'rgba(240, 100, 148, 0.28)'], ['#ffc7da', '#fff5f8', 'rgba(255, 165, 195, 0.24)'],
+    ] },
   };
 
   // Multi-layer depth presets: far (0), mid (1, settles on UI), foreground (2)
@@ -102,7 +90,8 @@
       if (gustPhase >= Math.PI) { gustPhase = 0; gustActive = 0; }
       else gustActive = Math.sin(gustPhase) * gustDir;
     }
-    return 0.22 + Math.sin(t * 0.00032) * 0.45 + Math.sin(t * 0.0011) * 0.22 + Math.sin(t * 0.0037) * 0.09 + gustActive * 1.45;
+    const baseWind = window.SakuraTree?.isVisible() ? 0.58 : 0.22;
+    return baseWind + Math.sin(t * 0.00032) * 0.42 + Math.sin(t * 0.0011) * 0.22 + Math.sin(t * 0.0037) * 0.09 + gustActive * 1.45;
   }
 
   const pointer = { x: -9999, y: -9999, vx: 0, vy: 0, lastX: 0, lastY: 0, active: false };
@@ -119,26 +108,36 @@
   const pickLayer = () => { const r = Math.random(); return r < 0.28 ? 0 : r < 0.84 ? 1 : 2; };
 
   class Petal {
-    constructor(initial) { this.reset(initial); }
-    reset(initial) {
+    constructor(initial, spawnPt) { this.reset(initial, spawnPt); }
+    reset(initial, spawnPt) {
       this.layerIdx = pickLayer();
       const L = LAYERS[this.layerIdx];
-      this.x = Math.random() * W;
-      this.y = initial ? (-20 - Math.random() * H * 1.5) : (-18 - Math.random() * 110);
-      this.vx = (Math.random() - 0.5) * 0.45 * L.speed;
-      this.vy = (0.28 + Math.random() * 0.32) * L.speed;
-      this.rot = Math.random() * Math.PI * 2;
-      this.vrot = (Math.random() - 0.5) * 0.028;
-      this.flipPhase = Math.random() * Math.PI * 2;
-      this.flipSpeed = 0.028 + Math.random() * 0.036;
-      this.tiltPhase = Math.random() * Math.PI * 2;
-      this.tiltSpeed = 0.018 + Math.random() * 0.024;
+      const treeOn = !!window.SakuraTree?.isVisible();
+      const treePt = spawnPt || (treeOn ? window.SakuraTree.pickSpawnPoint() : null);
+      if (treePt) {
+        if (initial && !spawnPt) {
+          const drift = Math.random();
+          this.x = treePt.x + drift * Math.max(120, W - treePt.x) * 0.92 + (Math.random() - 0.5) * 26;
+          this.y = treePt.y + drift * Math.max(90, H - treePt.y) * 0.68 + (Math.random() - 0.5) * 32;
+        } else {
+          this.x = treePt.x + (Math.random() - 0.5) * 10;
+          this.y = treePt.y + (Math.random() - 0.5) * 8;
+        }
+        this.vx = (0.95 + Math.random() * 1.15) * L.speed;
+        this.vy = (-0.25 + Math.random() * 0.90) * L.speed;
+      } else {
+        this.x = Math.random() * W;
+        this.y = initial ? (-20 - Math.random() * H * 1.5) : (-18 - Math.random() * 110);
+        this.vx = (Math.random() - 0.5) * 0.45 * L.speed;
+        this.vy = (0.28 + Math.random() * 0.32) * L.speed;
+      }
+      this.rot = Math.random() * Math.PI * 2; this.vrot = (Math.random() - 0.5) * 0.028;
+      this.flipPhase = Math.random() * Math.PI * 2; this.flipSpeed = 0.028 + Math.random() * 0.036;
+      this.tiltPhase = Math.random() * Math.PI * 2; this.tiltSpeed = 0.018 + Math.random() * 0.024;
       this.size = L.sizeMin + Math.random() * (L.sizeMax - L.sizeMin);
       this.colorIdx = Math.floor(Math.random() * 4);
-      this.baseOpacity = L.alphaMin + Math.random() * (L.alphaMax - L.alphaMin);
-      this.opacity = this.baseOpacity;
-      this.swayPhase = Math.random() * Math.PI * 2;
-      this.swayAmp = 0.22 + Math.random() * 0.35;
+      this.baseOpacity = L.alphaMin + Math.random() * (L.alphaMax - L.alphaMin); this.opacity = this.baseOpacity;
+      this.swayPhase = Math.random() * Math.PI * 2; this.swayAmp = 0.22 + Math.random() * 0.35;
       this.settled = false; this.settledEl = null; this.settledOffX = 0; this.settledAt = 0;
       this.fadingOut = false; this.fadeAlpha = 1;
     }
@@ -191,7 +190,7 @@
       }
 
       this.vx *= Math.pow(0.985, dt);
-      const maxVy = 1.25 * L.speed, maxVx = 2.1 * L.speed;
+      const maxVy = 1.25 * L.speed, maxVx = 2.65 * L.speed;
       this.vy = Math.min(this.vy, maxVy);
       this.vx = Math.max(-maxVx, Math.min(maxVx, this.vx));
       this.x += this.vx * dt; this.y += this.vy * dt;
@@ -199,7 +198,9 @@
       this.flipPhase += this.flipSpeed * dt;
       this.tiltPhase += this.tiltSpeed * dt;
 
-      if (this.y > H + 40 || this.y < -320) { this.reset(false); return true; }
+      if (this.y > H + 40 || this.y < -320 || (window.SakuraTree?.isVisible() && (this.x > W + 36 || this.x < -36))) {
+        this.reset(false); return true;
+      }
       if (this.x < -36) this.x = W + 24;
       if (this.x > W + 36) this.x = -24;
 
@@ -270,9 +271,15 @@
   }
 
   const petals = [];
+  const treeTargetFlying = () => {
+    if (!window.SakuraTree?.isVisible()) return TARGET_FLYING;
+    const g = window.SakuraTree.getState?.().currentGrowth ?? 0.5;
+    return Math.round(7 + g * (TARGET_FLYING - 7));
+  };
   const seedPetals = () => {
     petals.length = 0;
-    for (let i = 0; i < TARGET_FLYING; i++) petals.push(new Petal(true));
+    const n = treeTargetFlying();
+    for (let i = 0; i < n; i++) petals.push(new Petal(true));
   };
   seedPetals();
 
@@ -291,7 +298,7 @@
     }
   }, { passive: true });
 
-  let surfaceListAge = 0, lastSpawn = 0, lastFrameTime = 0, rafId = null;
+  let surfaceListAge = 0, lastSpawn = 0, lastFrameTime = 0, rafId = null, wasTreeVisible = false;
 
   function frame(t) {
     if (!enabled || document.hidden) { rafId = null; lastFrameTime = 0; return; }
@@ -306,6 +313,12 @@
     }
 
     const windForce = updateWind(t, dt);
+    window.SakuraTree?.render(t, dt, windForce, gustActive);
+    const treeNow = !!window.SakuraTree?.isVisible();
+    if (treeNow !== wasTreeVisible) {
+      wasTreeVisible = treeNow;
+      seedPetals();
+    }
     const pDecay = Math.pow(0.88, dt);
     pointer.vx *= pDecay; pointer.vy *= pDecay;
 
@@ -316,7 +329,9 @@
       else flyingCount++;
     }
     if (settledCount > SETTLED_CAP && oldestActiveSettled) oldestActiveSettled.fadingOut = true;
-    if (flyingCount < TARGET_FLYING && t - lastSpawn > SPAWN_INTERVAL_MS) {
+    const goalFlying = treeTargetFlying();
+    const spawnGap = treeNow ? SPAWN_INTERVAL_MS * (1.85 - 0.95 * (window.SakuraTree.getState?.().currentGrowth ?? 0.5)) : SPAWN_INTERVAL_MS;
+    if (flyingCount < goalFlying && t - lastSpawn > spawnGap) {
       petals.push(new Petal(false));
       lastSpawn = t;
     }
@@ -337,6 +352,7 @@
     if (persist) { try { localStorage.setItem(STORAGE_KEY, String(enabled)); } catch {} }
     canvas.style.display = enabled ? 'block' : 'none';
     canvas.classList.toggle('sakura-active', enabled);
+    window.SakuraTree?.setEnabled(enabled);
     if (!enabled) {
       if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
       lastFrameTime = 0;
@@ -362,6 +378,14 @@
   window.SakuraPetals = {
     isEnabled: () => enabled,
     setEnabled(val) { enabled = !!val; applyEnabledState(true); },
+    burstFromTree(count = 2) {
+      if (!enabled || !window.SakuraTree?.isVisible()) return;
+      const n = Math.max(1, Math.min(6, count | 0));
+      for (let i = 0; i < n; i++) {
+        const pt = window.SakuraTree.pickSpawnPoint();
+        if (pt) petals.push(new Petal(false, pt));
+      }
+    },
   };
 
   applyEnabledState(false);

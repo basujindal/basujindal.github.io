@@ -1,7 +1,8 @@
 const CACHE_NAME = 'basujindal-v4';
-const STATIC_CACHE = 'static-v13';
+const STATIC_CACHE = 'static-v15';
 const CDN_CACHE = 'cdn-v1';
 const BLOG_CACHE = 'blog-v1';
+const AUTH_QUERY_KEYS = ['auth', 'is_owner', 'user_name', 'user_avatar', 'error'];
 
 // Core static assets to pre-cache on install
 const PRECACHE_URLS = [
@@ -69,8 +70,9 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Same-origin HTML pages - network-first with cache fallback
+  // Same-origin HTML pages - skip caching auth callback URLs, network-first otherwise
   if (request.headers.get('accept')?.includes('text/html')) {
+    if (AUTH_QUERY_KEYS.some(k => url.searchParams.has(k))) return;
     event.respondWith(networkFirst(request, CACHE_NAME, event));
     return;
   }
@@ -164,13 +166,22 @@ self.addEventListener('notificationclick', event => {
   const d = event.notification.data || {};
   const isThoughts = d.type === 'thoughts';
   const fallback = isThoughts ? '/thoughts/' : 'https://news.ycombinator.com/';
-  const target = (!isThoughts && event.action === 'comments')
+  const rawTarget = (!isThoughts && event.action === 'comments')
     ? (d.hn_url || d.url || fallback)
     : (d.url || fallback);
 
+  // Enforce http(s) protocol and same-origin for Thoughts alerts before opening window
+  let targetUrl = new URL(fallback, self.location.origin).href;
+  try {
+    const parsed = new URL(rawTarget, self.location.origin);
+    const okProto = parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    if (okProto && (!isThoughts || parsed.origin === self.location.origin)) {
+      targetUrl = parsed.href;
+    }
+  } catch {}
+
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windowClients => {
-      const targetUrl = new URL(target, self.location.origin).href;
       for (const client of windowClients) {
         if (client.url === targetUrl && 'focus' in client) return client.focus();
       }

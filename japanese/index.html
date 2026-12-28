@@ -4,6 +4,7 @@
   <script src="../js/theme-init.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self'; connect-src 'self' https://server.basujindal.me https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Japanese Kana — Basu Jindal</title>
   <meta name="description" content="Beautiful interactive Japanese flashcards for learning hiragana ひらがな and katakana カタカナ — with mnemonics, spaced repetition, quizzes, and progress tracking.">
   <meta name="keywords" content="Japanese, hiragana, katakana, kana, flashcards, learn Japanese, SRS, spaced repetition">
@@ -15,6 +16,7 @@
   <link rel="stylesheet" href="../css/japanese-modes.css">
 </head>
 <body>
+  <canvas id="sakuraTreeCanvas" class="sakura-tree-canvas" aria-hidden="true"></canvas>
   <canvas id="sakuraCanvas" class="sakura-canvas" aria-hidden="true"></canvas>
 
   <div class="container">
@@ -53,8 +55,8 @@
       <div class="jp-filter-group">
         <span class="jp-filter-label">Script</span>
         <div class="jp-pills" data-group="script">
-          <button class="jp-pill active" data-value="hira">ひらがな <em>Hiragana</em></button>
-          <button class="jp-pill" data-value="kata">カタカナ <em>Katakana</em></button>
+          <button class="jp-pill active" data-value="kata">カタカナ <em>Katakana</em></button>
+          <button class="jp-pill" data-value="hira">ひらがな <em>Hiragana</em></button>
           <button class="jp-pill" data-value="both">Both</button>
         </div>
       </div>
@@ -109,7 +111,7 @@
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 10v4a1 1 0 0 0 1 1h3l5 4V5L7 9H4a1 1 0 0 0-1 1zm13.5 2c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 4.45v2.06c2.89.86 5 3.54 5 6.74s-2.11 5.88-5 6.74v2.06c4.01-.91 7-4.49 7-8.8 0-4.31-2.99-7.89-7-8.8z"/></svg>
               </button>
               <div class="jp-card-mini" id="studyMini"></div>
-              <div class="jp-card-glyph" id="studyGlyph">あ</div>
+              <div class="jp-card-glyph" id="studyGlyph">ア</div>
               <div class="jp-card-hint">Tap to flip</div>
             </div>
             <div class="jp-card-face jp-card-back">
@@ -168,7 +170,7 @@
       </div>
 
       <div class="jp-quiz-prompt">
-        <div class="jp-quiz-question" id="quizQuestion">あ</div>
+        <div class="jp-quiz-question" id="quizQuestion">ア</div>
       </div>
 
       <div class="jp-quiz-options" id="quizOptions"></div>
@@ -331,7 +333,7 @@
     <div class="jp-modal-backdrop" data-close></div>
     <div class="jp-modal-card">
       <button class="jp-modal-close" data-close aria-label="Close">×</button>
-      <div class="jp-modal-glyph" id="modalGlyph">あ</div>
+      <div class="jp-modal-glyph" id="modalGlyph">ア</div>
       <div class="jp-modal-kanji hidden" id="modalKanji"></div>
       <div class="jp-modal-romaji" id="modalRomaji">a</div>
       <button class="jp-speak-btn jp-modal-speak" id="modalSpeak" aria-label="Pronounce">
@@ -366,6 +368,7 @@
   <script src="../js/main.js"></script>
   <script src="../js/interactions-common.js"></script>
   <script src="../js/japanese-data.js"></script>
+  <script src="../js/japanese-tree.js"></script>
   <script src="../js/japanese-petals.js"></script>
   <script src="../js/japanese-core.js"></script>
   <script src="../js/japanese-chart.js"></script>

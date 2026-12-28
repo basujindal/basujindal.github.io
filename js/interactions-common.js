@@ -9,10 +9,30 @@
   };
 
   const SharedAPI = {
-    githubLogin: `${API_BASE}/auth/github`
+    githubLogin: `${API_BASE}/auth/github`,
+    authMe: `${API_BASE}/auth/me`
   };
 
+  let pendingAuthSyncPromise = null;
+
   // ===== AUTH MANAGEMENT =====
+
+  function safeAvatarUrl(url) {
+    if (!url || typeof url !== 'string' || url.length > 500) return '';
+    try {
+      const parsed = new URL(url.trim());
+      const host = (parsed.hostname || '').toLowerCase();
+      if (
+        parsed.protocol === 'https:' &&
+        !parsed.username && !parsed.password &&
+        (parsed.port === '' || parsed.port === '443') &&
+        (host === 'avatars.githubusercontent.com' || host.endsWith('.githubusercontent.com'))
+      ) {
+        return parsed.href;
+      }
+    } catch {}
+    return '';
+  }
 
   function getAuthState() {
     return {
@@ -20,7 +40,7 @@
       isOwner: localStorage.getItem(STORAGE_KEYS.isOwner) === 'true',
       user: {
         name: localStorage.getItem(STORAGE_KEYS.userName),
-        avatar: localStorage.getItem(STORAGE_KEYS.userAvatar)
+        avatar: safeAvatarUrl(localStorage.getItem(STORAGE_KEYS.userAvatar)) || null
       }
     };
   }
@@ -29,40 +49,84 @@
     return !!localStorage.getItem(STORAGE_KEYS.userName);
   }
 
+  function clearLocalAuthKeys() {
+    localStorage.removeItem(STORAGE_KEYS.isOwner);
+    localStorage.removeItem(STORAGE_KEYS.userName);
+    localStorage.removeItem(STORAGE_KEYS.userAvatar);
+  }
+
   function setAuthState(isOwner, userName, userAvatar) {
     localStorage.setItem(STORAGE_KEYS.isOwner, isOwner ? 'true' : 'false');
     if (userName) localStorage.setItem(STORAGE_KEYS.userName, userName);
-    if (userAvatar && safeUrl(userAvatar)) {
-      localStorage.setItem(STORAGE_KEYS.userAvatar, userAvatar);
+    const cleanAvatar = safeAvatarUrl(userAvatar);
+    if (cleanAvatar) {
+      localStorage.setItem(STORAGE_KEYS.userAvatar, cleanAvatar);
     } else {
       localStorage.removeItem(STORAGE_KEYS.userAvatar);
     }
   }
 
   function clearAuthState() {
-    localStorage.removeItem(STORAGE_KEYS.isOwner);
-    localStorage.removeItem(STORAGE_KEYS.userName);
-    localStorage.removeItem(STORAGE_KEYS.userAvatar);
+    clearLocalAuthKeys();
     return fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {});
+  }
+
+  function dispatchAuthChanged(detail) {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('auth-state-changed', { detail }));
+    }
+  }
+
+  function syncAuthFromServer(force = false) {
+    if (pendingAuthSyncPromise && !force) return pendingAuthSyncPromise;
+    const req = fetch(SharedAPI.authMe, { credentials: 'include' })
+      .then(async (resp) => {
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        if (data && data.authenticated === true && data.username) {
+          const cleanAvatar = safeAvatarUrl(data.avatar_url);
+          const owner = !!data.is_owner;
+          const prev = getAuthState();
+          const changed = !isLoggedIn() || prev.isOwner !== owner || prev.user.name !== data.username || (prev.user.avatar || '') !== cleanAvatar;
+          setAuthState(owner, data.username, cleanAvatar);
+          const detail = { authenticated: true, isOwner: owner, user: { name: data.username, avatar: cleanAvatar || null }, changed };
+          dispatchAuthChanged(detail);
+          return detail;
+        }
+        if (data && data.authenticated === false) {
+          const changed = isLoggedIn() || localStorage.getItem(STORAGE_KEYS.isOwner) !== null;
+          clearLocalAuthKeys();
+          const detail = { authenticated: false, isOwner: false, user: { name: null, avatar: null }, changed };
+          dispatchAuthChanged(detail);
+          return detail;
+        }
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (pendingAuthSyncPromise === req) pendingAuthSyncPromise = null;
+      });
+    pendingAuthSyncPromise = req;
+    return req;
+  }
+
+  function stripAuthQueryParams(cleanUrlCallback) {
+    if (cleanUrlCallback) {
+      cleanUrlCallback();
+      return;
+    }
+    const url = new URL(window.location.href);
+    ['auth', 'is_owner', 'user_name', 'user_avatar', 'error'].forEach(k => url.searchParams.delete(k));
+    window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
   }
 
   function handleAuthCallback(cleanUrlCallback) {
     const params = new URLSearchParams(window.location.search);
-    const ownerParam = params.get('is_owner');
-    const userName = params.get('user_name');
-    const userAvatar = params.get('user_avatar');
+    const hasAuthFlag = params.has('auth');
     const error = params.get('error');
+    const hasLegacyParams = params.has('is_owner') || params.has('user_name') || params.has('user_avatar');
 
-    if (userName) {
-      const cleanAvatar = safeUrl(userAvatar);
-      setAuthState(ownerParam === 'true', userName, cleanAvatar);
-      if (cleanUrlCallback) {
-        cleanUrlCallback();
-      } else {
-        window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
-      }
-      return { success: true, isOwner: ownerParam === 'true', user: { name: userName, avatar: cleanAvatar } };
-    } else if (error) {
+    if (error) {
       const errorMessages = {
         'github_denied': 'GitHub authorization was denied.',
         'invalid_state': 'Authentication session expired. Please try again.',
@@ -71,12 +135,17 @@
         'no_code': 'Authentication failed. Please try again.',
         'no_access_token': 'Authentication failed. Please try again.'
       };
-      if (cleanUrlCallback) {
-        cleanUrlCallback();
-      } else {
-        window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
-      }
+      stripAuthQueryParams(cleanUrlCallback);
       return { success: false, error: errorMessages[error] || 'Authentication failed.' };
+    }
+
+    if (hasAuthFlag) {
+      stripAuthQueryParams(cleanUrlCallback);
+      return { pendingAuthSync: true, promise: syncAuthFromServer(true) };
+    }
+
+    if (hasLegacyParams) {
+      stripAuthQueryParams(cleanUrlCallback);
     }
 
     return null;
@@ -154,7 +223,7 @@
 
   function renderAvatar(avatarUrl, name, className) {
     const cls = className || 'avatar';
-    const clean = safeUrl(avatarUrl);
+    const clean = safeAvatarUrl(avatarUrl);
     if (clean) {
       return `<div class="${escapeHtml(cls)}"><img src="${escapeHtml(clean)}" alt="${escapeHtml(name || 'User')}"></div>`;
     }
@@ -162,7 +231,7 @@
   }
 
   function renderAvatarContent(avatarUrl, name) {
-    const clean = safeUrl(avatarUrl);
+    const clean = safeAvatarUrl(avatarUrl);
     if (clean) {
       return `<img src="${escapeHtml(clean)}" alt="${escapeHtml(name || 'User')}">`;
     }
@@ -250,8 +319,9 @@
   function renderYouTubeEmbed(videoId) {
     return `<div class="embed-container youtube-embed">
       <iframe
-        src="https://www.youtube.com/embed/${escapeHtml(videoId)}"
+        src="https://www.youtube-nocookie.com/embed/${escapeHtml(videoId)}"
         frameborder="0"
+        referrerpolicy="strict-origin-when-cross-origin"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
         allowfullscreen>
       </iframe>
@@ -282,6 +352,20 @@
     }
   }
 
+  // CSP-safe delegated image error fallback for link previews (replaces inline onerror=)
+  if (typeof document !== 'undefined') {
+    document.addEventListener('error', (e) => {
+      const el = e.target;
+      if (!el || el.tagName !== 'IMG') return;
+      if (el.classList.contains('link-preview-image')) {
+        el.parentElement?.classList.remove('rich');
+        el.remove();
+      } else if (el.classList.contains('link-preview-favicon')) {
+        el.style.display = 'none';
+      }
+    }, true);
+  }
+
   function renderLinkPreview(url, metadata = null) {
     const cleanUrl = safeUrl(url);
     if (!cleanUrl) return escapeHtml(url);
@@ -308,9 +392,9 @@
 
       if (hasImage) {
         return `<a href="${escapeHtml(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="link-preview rich">
-          <img src="${escapeHtml(cleanImage)}" alt="" class="link-preview-image" onerror="this.parentElement.classList.remove('rich');this.remove();">
+          <img src="${escapeHtml(cleanImage)}" alt="" class="link-preview-image">
           <div class="link-preview-body">
-            <img src="${escapeHtml(faviconUrl)}" alt="" class="link-preview-favicon" onerror="this.style.display='none'">
+            <img src="${escapeHtml(faviconUrl)}" alt="" class="link-preview-favicon">
             <div class="link-preview-content">
               ${hasTitle ? `<span class="link-preview-title">${escapeHtml(metadata.title)}</span>` : ''}
               ${hasDescription ? `<span class="link-preview-description">${escapeHtml(metadata.description)}</span>` : ''}
@@ -321,7 +405,7 @@
         </a>`;
       } else if (hasTitle) {
         return `<a href="${escapeHtml(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="link-preview">
-          <img src="${escapeHtml(faviconUrl)}" alt="" class="link-preview-favicon" onerror="this.style.display='none'">
+          <img src="${escapeHtml(faviconUrl)}" alt="" class="link-preview-favicon">
           <div class="link-preview-content">
             <span class="link-preview-title">${escapeHtml(metadata.title)}</span>
             ${hasDescription ? `<span class="link-preview-description">${escapeHtml(metadata.description)}</span>` : ''}
@@ -333,7 +417,7 @@
     }
 
     return `<a href="${escapeHtml(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="link-preview">
-      <img src="${escapeHtml(faviconUrl)}" alt="" class="link-preview-favicon" onerror="this.style.display='none'">
+      <img src="${escapeHtml(faviconUrl)}" alt="" class="link-preview-favicon">
       <div class="link-preview-content">
         <span class="link-preview-domain">${escapeHtml(domain)}</span>
         <span class="link-preview-url">${escapeHtml(cleanUrl)}</span>
@@ -421,12 +505,14 @@
     isLoggedIn,
     setAuthState,
     clearAuthState,
+    syncAuthFromServer,
     handleAuthCallback,
     getLoginUrl,
     formatTimeAgo,
     getInitials,
     escapeHtml,
     safeUrl,
+    safeAvatarUrl,
     getYouTubeVideoId,
     getTwitterTweetId,
     processContent,

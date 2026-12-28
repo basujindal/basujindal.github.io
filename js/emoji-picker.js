@@ -89,16 +89,22 @@ window.EmojiPicker = (function() {
   let activeTarget = null;
   let activeTrigger = null;
 
+  const KNOWN_EMOJIS = new Set();
+  CATEGORIES.forEach(cat => cat.items.forEach(([em]) => KNOWN_EMOJIS.add(em)));
+
   function loadRecent() {
     try {
       const raw = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-      return Array.isArray(raw) ? raw.filter(e => typeof e === 'string').slice(0, MAX_RECENT) : [];
+      return Array.isArray(raw)
+        ? raw.filter(e => typeof e === 'string' && KNOWN_EMOJIS.has(e)).slice(0, MAX_RECENT)
+        : [];
     } catch {
       return [];
     }
   }
 
   function saveRecent(emoji) {
+    if (!KNOWN_EMOJIS.has(emoji)) return;
     try {
       const list = loadRecent().filter(e => e !== emoji);
       list.unshift(emoji);
@@ -210,14 +216,27 @@ window.EmojiPicker = (function() {
       emojis = cat.items.map(([em]) => em);
     }
 
+    gridEl.textContent = '';
     if (!emojis.length) {
-      gridEl.innerHTML = `<div class="emoji-picker-empty">${query ? 'No matching emoji' : 'No recent emoji yet'}</div>`;
+      const empty = document.createElement('div');
+      empty.className = 'emoji-picker-empty';
+      empty.textContent = query ? 'No matching emoji' : 'No recent emoji yet';
+      gridEl.appendChild(empty);
       return;
     }
 
-    gridEl.innerHTML = emojis.map(em =>
-      `<button type="button" class="emoji-btn" data-emoji="${em}" aria-label="${em}">${em}</button>`
-    ).join('');
+    const frag = document.createDocumentFragment();
+    emojis.forEach(em => {
+      if (!KNOWN_EMOJIS.has(em)) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'emoji-btn';
+      btn.dataset.emoji = em;
+      btn.setAttribute('aria-label', em);
+      btn.textContent = em;
+      frag.appendChild(btn);
+    });
+    gridEl.appendChild(frag);
   }
 
   function positionPopover(trigger) {

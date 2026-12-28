@@ -81,9 +81,10 @@
       if (loggedIn) {
         userName.textContent = user.name;
         userAvatar.textContent = '';
-        if (user.avatar && /^https?:\/\//i.test(user.avatar)) {
+        const cleanAvatar = IC.safeAvatarUrl(user.avatar);
+        if (cleanAvatar) {
           const img = document.createElement('img');
-          img.src = user.avatar;
+          img.src = cleanAvatar;
           img.alt = user.name || 'User';
           userAvatar.appendChild(img);
         } else {
@@ -92,16 +93,24 @@
       }
     }
 
-    const cb = IC.handleAuthCallback();
-    if (cb && cb.success) {
-      render(cb.user);
-      syncProgressFromServer();
-    } else {
+    function applyAuth(syncServer) {
       const auth = IC.getAuthState();
       const loggedIn = IC.isLoggedIn();
       render(loggedIn ? auth.user : null);
-      if (loggedIn) syncProgressFromServer();
+      JP.syncTree?.(false);
+      if (loggedIn && syncServer) syncProgressFromServer();
     }
+
+    const cb = IC.handleAuthCallback();
+    if (cb && cb.pendingAuthSync) {
+      cb.promise.then(() => applyAuth(true));
+    } else {
+      applyAuth(true);
+    }
+
+    window.addEventListener('auth-state-changed', (e) => {
+      if (e.detail && e.detail.changed) applyAuth(true);
+    });
 
     loginBtn.addEventListener('click', () => {
       window.location.href = IC.getLoginUrl(window.location.href);
@@ -110,6 +119,7 @@
       await flushPendingSync();
       await IC.clearAuthState();
       render(null);
+      JP.syncTree?.(false);
       window.location.reload();
     });
   }
@@ -149,12 +159,16 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape') JP.closeModal(); });
 
     // Mode tabs
-    document.querySelectorAll('.jp-mode').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+    document.querySelectorAll('.jp-mode').forEach(b => b.addEventListener('click', () => {
+      setMode(b.dataset.mode);
+      JP.recordInteraction?.(1);
+    }));
 
     // Study card & SRS buttons
     $('studyCard').addEventListener('click', () => {
       state.studyFlipped = !state.studyFlipped;
       $('studyCard').classList.toggle('flipped', state.studyFlipped);
+      JP.recordInteraction?.(1);
     });
     $('studyAgain').addEventListener('click', e => { e.stopPropagation(); JP.studyAnswer('again'); });
     $('studyHard').addEventListener('click', e => { e.stopPropagation(); JP.studyAnswer('hard'); });
@@ -173,10 +187,14 @@
     });
     $('quizNext')?.addEventListener('click', JP.nextQuiz);
 
-    // Trace mode controls
+    // Trace mode controls & canvas stroke interaction tracking
     $('traceBoardClear').addEventListener('click', JP.clearTraceBoard);
     $('traceBoardReveal').addEventListener('click', JP.revealTrace);
     $('traceBoardNext').addEventListener('click', JP.advanceTrace);
+    $('traceBoard')?.addEventListener('pointerup', () => JP.recordInteraction?.(1));
+    $('traceCanvas')?.addEventListener('pointerup', () => JP.recordInteraction?.(1));
+    $('kanaChart')?.addEventListener('click', e => { if (e.target.closest('.jp-chart-cell')) JP.recordInteraction?.(1); });
+    $('wordGrid')?.addEventListener('click', e => { if (e.target.closest('.jp-word-card')) JP.recordInteraction?.(1); });
 
     // Words controls
     document.querySelectorAll('[data-wordview]').forEach(p => {
@@ -209,7 +227,7 @@
     });
 
     // Fact & Tools
-    $('factNext').addEventListener('click', () => { state.factIdx++; showFact(); });
+    $('factNext').addEventListener('click', () => { state.factIdx++; showFact(); JP.recordInteraction?.(1); });
     $('resetProgress').addEventListener('click', () => {
       if (confirm('Reset all progress and streak? This cannot be undone.')) {
         resetAllProgress();

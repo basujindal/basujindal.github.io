@@ -50,66 +50,118 @@
   if (header && !header.innerHTML.trim()) {
     header.innerHTML = headerHTML;
 
-    // Owner gets a Stats link; any logged-in user gets an account chip (→ logout).
-    // Fall back to the OAuth callback URL params so it appears immediately after login.
-    const params = new URLSearchParams(window.location.search);
-    const isOwner = localStorage.getItem('thoughts_is_owner') === 'true' || params.get('is_owner') === 'true';
-    const userName = localStorage.getItem('thoughts_user_name') || params.get('user_name');
-    const userAvatar = localStorage.getItem('thoughts_user_avatar') || params.get('user_avatar');
-    const nav = header.querySelector('nav');
-
-    if (nav && isOwner) {
-      const statsLink = document.createElement('a');
-      statsLink.href = '/stats/';
-      statsLink.textContent = 'Stats';
-      nav.appendChild(statsLink);
-    }
-
-    if (nav && userName) {
-      const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      const githubMark = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>';
-      const safeAvatar = (userAvatar && /^https?:\/\//i.test(userAvatar)) ? userAvatar : '';
-      const avatarHTML = safeAvatar ? `<img src="${esc(safeAvatar)}" alt="${esc(userName)}">` : githubMark;
-
-      const menu = document.createElement('div');
-      menu.className = 'user-menu';
-      menu.innerHTML = `
-        <button id="user-menu-btn" class="user-chip" aria-haspopup="true" aria-expanded="false" title="${esc(userName)}">
-          <span class="user-chip-avatar">${avatarHTML}</span>
-          <svg class="user-chip-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-        </button>
-        <div id="user-menu-dropdown" class="user-menu-dropdown hidden">
-          <button id="logout-btn" class="user-menu-item">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            Logout
-          </button>
-        </div>`;
-      nav.appendChild(menu);
-
-      const menuBtn = menu.querySelector('#user-menu-btn');
-      const dropdown = menu.querySelector('#user-menu-dropdown');
-      menuBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = !dropdown.classList.toggle('hidden');
-        menuBtn.setAttribute('aria-expanded', String(isOpen));
-      });
-      document.addEventListener('click', (e) => {
-        if (!menu.contains(e.target)) {
-          dropdown.classList.add('hidden');
-          menuBtn.setAttribute('aria-expanded', 'false');
+    const apiBase = (window.APP_CONFIG && window.APP_CONFIG.API_BASE) || 'https://server.basujindal.me/api';
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const safeGitHubAvatar = (url) => {
+      if (!url || typeof url !== 'string' || url.length > 500) return '';
+      try {
+        const u = new URL(url.trim());
+        const h = (u.hostname || '').toLowerCase();
+        if (u.protocol === 'https:' && !u.username && !u.password && (u.port === '' || u.port === '443') &&
+            (h === 'avatars.githubusercontent.com' || h.endsWith('.githubusercontent.com'))) {
+          return u.href;
         }
-      });
-      menu.querySelector('#logout-btn').addEventListener('click', async () => {
-        localStorage.removeItem('thoughts_is_owner');
-        localStorage.removeItem('thoughts_user_name');
-        localStorage.removeItem('thoughts_user_avatar');
-        const apiBase = (window.APP_CONFIG && window.APP_CONFIG.API_BASE) || 'https://server.basujindal.me/api';
-        try {
-          await fetch(apiBase + '/auth/logout', { method: 'POST', credentials: 'include' });
-        } catch {}
-        window.location.reload();
-      });
+      } catch {}
+      return '';
+    };
+    const githubMark = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>';
+    const nav = header.querySelector('nav');
+    let outsideClickBound = false;
+
+    // Render header auth UI strictly from localStorage (never from URL query params)
+    function renderHeaderAuth() {
+      if (!nav) return;
+      nav.querySelector('.nav-stats-link')?.remove();
+      nav.querySelector('.user-menu')?.remove();
+
+      const isOwner = localStorage.getItem('thoughts_is_owner') === 'true';
+      const userName = localStorage.getItem('thoughts_user_name');
+      const safeAvatar = safeGitHubAvatar(localStorage.getItem('thoughts_user_avatar'));
+
+      if (isOwner && userName) {
+        const statsLink = document.createElement('a');
+        statsLink.href = '/stats/';
+        statsLink.className = 'nav-stats-link';
+        statsLink.textContent = 'Stats';
+        if (window.location.pathname.replace(/^\/|\/$/g, '') === 'stats') statsLink.classList.add('active');
+        nav.appendChild(statsLink);
+      }
+
+      if (userName) {
+        const avatarHTML = safeAvatar ? `<img src="${esc(safeAvatar)}" alt="${esc(userName)}">` : githubMark;
+        const menu = document.createElement('div');
+        menu.className = 'user-menu';
+        menu.innerHTML = `
+          <button id="user-menu-btn" class="user-chip" aria-haspopup="true" aria-expanded="false" title="${esc(userName)}">
+            <span class="user-chip-avatar">${avatarHTML}</span>
+            <svg class="user-chip-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div id="user-menu-dropdown" class="user-menu-dropdown hidden">
+            <button id="logout-btn" class="user-menu-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              Logout
+            </button>
+          </div>`;
+        nav.appendChild(menu);
+
+        const menuBtn = menu.querySelector('#user-menu-btn');
+        const dropdown = menu.querySelector('#user-menu-dropdown');
+        menuBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isOpen = !dropdown.classList.toggle('hidden');
+          menuBtn.setAttribute('aria-expanded', String(isOpen));
+        });
+        if (!outsideClickBound) {
+          outsideClickBound = true;
+          document.addEventListener('click', (e) => {
+            const activeMenu = nav.querySelector('.user-menu');
+            if (activeMenu && !activeMenu.contains(e.target)) {
+              activeMenu.querySelector('#user-menu-dropdown')?.classList.add('hidden');
+              activeMenu.querySelector('#user-menu-btn')?.setAttribute('aria-expanded', 'false');
+            }
+          });
+        }
+        menu.querySelector('#logout-btn').addEventListener('click', async () => {
+          localStorage.removeItem('thoughts_is_owner');
+          localStorage.removeItem('thoughts_user_name');
+          localStorage.removeItem('thoughts_user_avatar');
+          try {
+            await fetch(apiBase + '/auth/logout', { method: 'POST', credentials: 'include' });
+          } catch {}
+          window.location.reload();
+        });
+      }
     }
+
+    renderHeaderAuth();
+    window.addEventListener('auth-state-changed', renderHeaderAuth);
+
+    // Reconcile localStorage against server-verified HttpOnly JWT cookie once scripts load
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.InteractionsCommon && typeof window.InteractionsCommon.syncAuthFromServer === 'function') {
+        window.InteractionsCommon.syncAuthFromServer();
+        return;
+      }
+      fetch(apiBase + '/auth/me', { credentials: 'include' })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (!data) return;
+          if (data.authenticated === true && data.username) {
+            localStorage.setItem('thoughts_is_owner', data.is_owner ? 'true' : 'false');
+            localStorage.setItem('thoughts_user_name', data.username);
+            const cleanAv = safeGitHubAvatar(data.avatar_url);
+            if (cleanAv) localStorage.setItem('thoughts_user_avatar', cleanAv);
+            else localStorage.removeItem('thoughts_user_avatar');
+            renderHeaderAuth();
+          } else if (data.authenticated === false) {
+            localStorage.removeItem('thoughts_is_owner');
+            localStorage.removeItem('thoughts_user_name');
+            localStorage.removeItem('thoughts_user_avatar');
+            renderHeaderAuth();
+          }
+        })
+        .catch(() => {});
+    });
   }
 
   // Hamburger menu functionality

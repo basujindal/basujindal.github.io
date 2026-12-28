@@ -7,14 +7,14 @@
     return;
   }
 
-  const { API_BASE, getAuthState, setAuthState, clearAuthState, formatTimeAgo,
-          getInitials, escapeHtml, getLoginUrl } = InteractionsCommon;
+  const { API_BASE, getAuthState, clearAuthState, formatTimeAgo,
+          escapeHtml, getLoginUrl, renderAvatarContent } = InteractionsCommon;
 
   const API = {
-    getBlogInteractions: (slug) => `${API_BASE}/blog/${slug}/interactions`,
+    getBlogInteractions: (slug) => `${API_BASE}/blog/${encodeURIComponent(slug)}/interactions`,
     blogLike: `${API_BASE}/blog/like`,
     blogComment: `${API_BASE}/blog/comment`,
-    deleteBlogComment: (id) => `${API_BASE}/blog/comment/${id}`
+    deleteBlogComment: (id) => `${API_BASE}/blog/comment/${encodeURIComponent(id)}`
   };
 
   // State
@@ -49,17 +49,30 @@
     waitForContent();
   }
 
+  function applyLocalAuthState() {
+    const authState = getAuthState();
+    authToken = InteractionsCommon.isLoggedIn();
+    isOwner = authState.isOwner;
+    currentUser = authState.user;
+  }
+
   function handleAuthCallback() {
     const result = InteractionsCommon.handleAuthCallback(() => {
-      // Clean URL but preserve blog params
-      const cleanUrl = `${window.location.pathname}?section=blogs&p=${blogSlug}`;
+      const cleanUrl = `${window.location.pathname}?section=blogs&p=${encodeURIComponent(blogSlug)}`;
       window.history.replaceState({}, document.title, cleanUrl);
     });
 
-    if (result && result.success) {
-      authToken = true;
-      isOwner = result.isOwner;
-      currentUser = result.user;
+    window.addEventListener('auth-state-changed', (e) => {
+      const prevLogged = !!authToken, prevOwner = !!isOwner;
+      applyLocalAuthState();
+      if (document.querySelector('.blog-interactions') && (prevLogged !== !!authToken || prevOwner !== !!isOwner || e.detail?.changed)) {
+        injectInteractionSection();
+        renderInteractions();
+      }
+    });
+
+    if (result && result.pendingAuthSync) {
+      result.promise.then(() => applyLocalAuthState());
     }
   }
 
@@ -237,13 +250,11 @@
     const commentDate = new Date(comment.created_at);
     const timeAgo = formatTimeAgo(commentDate);
     const isAnonymous = !comment.author || comment.author === 'Anonymous';
-
-    const avatarContent = comment.author_avatar
-      ? `<img src="${escapeHtml(comment.author_avatar)}" alt="${escapeHtml(comment.author)}">`
-      : `<span class="avatar-initials">${getInitials(comment.author || 'A')}</span>`;
+    const cid = escapeHtml(comment.id);
+    const avatarContent = renderAvatarContent(comment.author_avatar, comment.author || 'A');
 
     const deleteBtn = isOwner ? `
-      <button class="blog-comment-delete" data-comment-id="${comment.id}" title="Delete comment">
+      <button class="blog-comment-delete" data-comment-id="${cid}" title="Delete comment">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
         </svg>
@@ -251,12 +262,12 @@
     ` : '';
 
     return `
-      <div class="blog-comment" data-comment-id="${comment.id}">
+      <div class="blog-comment" data-comment-id="${cid}">
         <div class="blog-comment-avatar">${avatarContent}</div>
         <div class="blog-comment-content">
           <div class="blog-comment-header">
             <span class="blog-comment-author ${isAnonymous ? 'anonymous' : ''}">${escapeHtml(comment.author || 'Anonymous')}</span>
-            <span class="blog-comment-time">${timeAgo}</span>
+            <span class="blog-comment-time">${escapeHtml(timeAgo)}</span>
           </div>
           <p class="blog-comment-text">${escapeHtml(comment.text)}</p>
         </div>

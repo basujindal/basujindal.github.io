@@ -35,7 +35,7 @@ article ul, article ol { margin: 1rem 0 1rem 1.5rem; }
 article li { margin-bottom: 0.5rem; line-height: 1.7; }
 article img { max-width: 100%; border-radius: 12px; margin: 1rem 0; }
 [data-theme="dark"] article img {
-  background: rgba(255, 255, 255, 0.94);
+  background: #f7f3eb;
   padding: 0.65rem;
   border-radius: 14px;
   border: 1px solid var(--glass-border);

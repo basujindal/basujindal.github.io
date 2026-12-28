@@ -38,7 +38,7 @@
   const defaultProgress = () => ({
     cards: {}, streak: 0, lastStudyDay: null, xp: 0,
     totalCorrect: 0, totalSeen: 0, reviewedToday: 0, reviewedDay: null,
-    wordsSeen: {}, version: 1,
+    wordsSeen: {}, interactions: 0, version: 1,
   });
 
   function loadProgress() {
@@ -49,7 +49,7 @@
   }
 
   const state = {
-    script: 'hira', mode: 'chart', progress: loadProgress(),
+    script: 'kata', mode: 'chart', progress: loadProgress(),
     studyQueue: [], studyIdx: 0, studyFlipped: false,
     quizMode: 'kana2roma', quizCard: null, quizCorrect: null,
     traceCard: null, traceCount: 0,
@@ -83,12 +83,15 @@
     return [aDayStr, aVal || 0];
   }
 
+  const isSafeKey = (k) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
+
   function mergeProgress(localRaw, remoteRaw) {
     const a = Object.assign(defaultProgress(), localRaw || {});
     const b = Object.assign(defaultProgress(), remoteRaw || {});
     const mergedCards = {};
     const keys = new Set([...Object.keys(a.cards || {}), ...Object.keys(b.cards || {})]);
     keys.forEach(ch => {
+      if (!isSafeKey(ch)) return;
       const ca = (a.cards && a.cards[ch]) || { lvl: 0, seen: 0, correct: 0, lastSeen: 0, due: 0 };
       const cb = (b.cards && b.cards[ch]) || { lvl: 0, seen: 0, correct: 0, lastSeen: 0, due: 0 };
       const newer = (ca.lastSeen || 0) >= (cb.lastSeen || 0) ? ca : cb;
@@ -100,6 +103,9 @@
         due: newer.due || Math.max(ca.due || 0, cb.due || 0),
       };
     });
+    const mergedWords = {};
+    Object.entries(b.wordsSeen || {}).forEach(([k, v]) => { if (isSafeKey(k)) mergedWords[k] = v; });
+    Object.entries(a.wordsSeen || {}).forEach(([k, v]) => { if (isSafeKey(k)) mergedWords[k] = v; });
     const [lastStudyDay, streak] = mergeDayCounter(a.lastStudyDay, a.streak, b.lastStudyDay, b.streak);
     const [reviewedDay, reviewedToday] = mergeDayCounter(a.reviewedDay, a.reviewedToday, b.reviewedDay, b.reviewedToday);
     return {
@@ -107,14 +113,20 @@
       xp: Math.max(a.xp || 0, b.xp || 0),
       totalCorrect: Math.max(a.totalCorrect || 0, b.totalCorrect || 0),
       totalSeen: Math.max(a.totalSeen || 0, b.totalSeen || 0),
-      reviewedToday, reviewedDay,
-      wordsSeen: Object.assign({}, b.wordsSeen || {}, a.wordsSeen || {}),
+      reviewedToday, reviewedDay, wordsSeen: mergedWords,
+      interactions: Math.max(a.interactions || 0, b.interactions || 0),
       version: 1,
     };
   }
 
   const hasAnyProgress = (p) => !!p && ((p.totalSeen || 0) > 0 || (p.xp || 0) > 0 ||
-    Object.keys(p.cards || {}).length > 0 || Object.keys(p.wordsSeen || {}).length > 0);
+    (p.interactions || 0) > 0 || Object.keys(p.cards || {}).length > 0 || Object.keys(p.wordsSeen || {}).length > 0);
+  const syncTree = (pulse = false) => window.SakuraTree?.updateFromProgress(state.progress, isCloudLoggedIn(), pulse);
+  function recordInteraction(weight = 1) {
+    state.progress.interactions = (state.progress.interactions || 0) + weight;
+    saveProgress();
+    syncTree(true);
+  }
 
   function cancelPendingCloudSync() {
     if (cloudSyncTimer) { clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
@@ -159,6 +171,7 @@
         JP.renderChart?.();
         JP.refreshWordsCounter?.();
         JP.updateStudyProgress?.();
+        syncTree(false);
         if (JSON.stringify(merged) !== JSON.stringify(mergeProgress(remote, remote))) {
           pushProgressToServer(false);
         }
@@ -176,6 +189,7 @@
     JP.renderChart?.();
     JP.refreshWordsCounter?.();
     JP.updateStudyProgress?.();
+    syncTree(false);
     if (isCloudLoggedIn()) fetch(progressApiUrl(), { method: 'DELETE', credentials: 'include' }).catch(() => {});
   }
 
@@ -230,6 +244,7 @@
     touchStreakAndDailyCount();
     saveProgress();
     refreshStats();
+    syncTree(true);
   }
 
   function recordWordAnswer(wordKana, correct) {
@@ -240,6 +255,7 @@
     saveProgress();
     refreshStats();
     JP.refreshWordsCounter?.();
+    syncTree(true);
     if (correct) bumpStat('statXp');
   }
 
@@ -318,6 +334,7 @@
 
   function speak(text) {
     if (!text) return;
+    recordInteraction(1);
     const roma = KANA_TO_ROMAJI[text];
     if (roma) {
       try {
@@ -371,9 +388,10 @@
 
   const JP = (window.JPApp = {
     D, $, state, injectIcons, defaultProgress, mergeProgress, saveProgress,
-    syncProgressFromServer, flushPendingSync, resetAllProgress,
+    syncProgressFromServer, flushPendingSync, resetAllProgress, syncTree, recordInteraction,
     getCard, recordAnswer, recordWordAnswer, activeDeck, refreshStats, bumpStat,
     HAPTIC_GOOD, HAPTIC_BAD, vibrate, NOVELTY_VOICES, PREFERRED_JP_VOICES,
     pickJapaneseVoice, speak, shuffle, burst, toast,
   });
+  syncTree(false);
 })();

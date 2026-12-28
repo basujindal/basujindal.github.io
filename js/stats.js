@@ -16,15 +16,21 @@
   let visitsChartRendered = false;
   let visitorMapRendered = false;
 
-  function init() {
+  async function init() {
     const authResult = InteractionsCommon.handleAuthCallback(cleanUrl);
-    if (authResult && !authResult.success) {
+    if (authResult && authResult.error) {
       showToast(authResult.error, 'error');
     }
     bindTabs();
     bindCollapsibles();
-    checkAuth();
     loginBtn?.addEventListener('click', handleLogin);
+    if (authResult && authResult.pendingAuthSync) {
+      await authResult.promise;
+    }
+    checkAuth();
+    window.addEventListener('auth-state-changed', (e) => {
+      if (e.detail && e.detail.changed) checkAuth();
+    });
   }
 
   function tabFromHash() {
@@ -95,10 +101,7 @@
 
   function cleanUrl() {
     const url = new URL(window.location);
-    url.searchParams.delete('is_owner');
-    url.searchParams.delete('user_name');
-    url.searchParams.delete('user_avatar');
-    url.searchParams.delete('error');
+    ['auth', 'is_owner', 'user_name', 'user_avatar', 'error'].forEach(k => url.searchParams.delete(k));
     window.history.replaceState({}, document.title, url.toString());
   }
 
@@ -187,7 +190,7 @@
 
   function renderUserCell(username, avatarUrl) {
     const cleanName = username || 'unknown';
-    const cleanAvatar = InteractionsCommon.safeUrl(avatarUrl);
+    const cleanAvatar = InteractionsCommon.safeAvatarUrl(avatarUrl);
     const avatarHtml = cleanAvatar
       ? `<img src="${escapeHtml(cleanAvatar)}" alt="${escapeHtml(cleanName)}" loading="lazy">`
       : `<span class="stats-user-initials">${escapeHtml(InteractionsCommon.getInitials(cleanName))}</span>`;

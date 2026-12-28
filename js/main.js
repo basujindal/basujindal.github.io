@@ -77,10 +77,17 @@
     title.textContent = item.dataset.title || '';
     desc.textContent = item.dataset.description || '';
 
-    meta.innerHTML = '';
+    meta.textContent = '';
+    const labels = ['Camera', 'Lens', 'Settings', 'Location', 'Date'];
     ['camera', 'lens', 'settings', 'location', 'date'].forEach((f, i) => {
       const val = item.dataset[f];
-      if (val) meta.innerHTML += `<li><span>${['Camera', 'Lens', 'Settings', 'Location', 'Date'][i]}:</span> ${val}</li>`;
+      if (!val) return;
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      span.textContent = `${labels[i]}:`;
+      li.appendChild(span);
+      li.appendChild(document.createTextNode(` ${val}`));
+      meta.appendChild(li);
     });
 
     lb.classList.add('open');
