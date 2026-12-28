@@ -25,7 +25,7 @@ window.StatsCharts = (function() {
 
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     const gridColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
-    const textColor = isDark ? '#b4b4be' : '#64748b';
+    const textColor = isDark ? '#b8b8c2' : '#64748b';
 
     activityChart = new Chart(ctx, {
       type: 'line',
@@ -54,10 +54,10 @@ window.StatsCharts = (function() {
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: isDark ? '#1a1a21' : '#ffffff',
+            backgroundColor: isDark ? '#26262b' : '#ffffff',
             titleColor: isDark ? '#f5f5f7' : '#1a1a2e',
-            bodyColor: isDark ? '#b4b4be' : '#64748b',
-            borderColor: isDark ? '#2a2a32' : '#e8e6e1',
+            bodyColor: isDark ? '#b8b8c2' : '#64748b',
+            borderColor: isDark ? '#34343c' : '#e8e6e1',
             borderWidth: 1,
             padding: 12,
             displayColors: false,
