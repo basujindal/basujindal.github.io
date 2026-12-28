@@ -83,6 +83,8 @@
     const article = document.getElementById('content');
     if (!article) return;
 
+    document.querySelectorAll('.blog-interactions').forEach(el => el.remove());
+
     const interactionHTML = `
       <div class="blog-interactions">
         <div class="blog-interactions-header">
@@ -134,7 +136,7 @@
       </div>
     `;
 
-    article.insertAdjacentHTML('beforeend', interactionHTML);
+    article.insertAdjacentHTML('afterend', interactionHTML);
     attachEventListeners();
   }
 
