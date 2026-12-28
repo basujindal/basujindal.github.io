@@ -1,25 +1,60 @@
-// Sakura petal physics — canvas particles with gravity, scroll inertia,
-// collision detection against div top edges, and accumulation over time.
+// Sakura petal physics — notched bezier petals, 3D tumbling flutter, depth layers,
+// organic wind gusts, settled-petal fadeout, pointer/scroll breeze, and dt-normalized loop.
 (function() {
   const canvas = document.getElementById('sakuraCanvas');
   if (!canvas) return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    canvas.style.display = 'none';
-    return;
-  }
 
+  const STORAGE_KEY = 'jp_sakura_enabled';
   const ctx = canvas.getContext('2d');
-  const COLORS = ['#ffb7c5', '#ff8aa3', '#ffc8d5', '#ffd1dc', '#ffa8b8', '#ff95b0'];
-  const TARGET_FLYING = 18;
-  const SETTLED_CAP = 220;  // memory cap — oldest settled gets dropped past this
-  const SPAWN_INTERVAL_MS = 280;
-  // Petals can settle on most surfaces, but skip the navigation tabs so labels
-  // stay readable.
-  const SURFACE_SEL = '.jp-fact, .jp-card, .jp-card-face, .jp-quiz-prompt, .jp-word-card, .jp-modal-card, .jp-stat, .jp-opt, .jp-match-tile, .jp-tool-btn, .jp-chart-cell, .jp-pill, .jp-mini-pill, .jp-word-cat, .jp-restart-btn, .jp-btn, .jp-fact-next, .jp-speak-btn';
+  const TARGET_FLYING = 22;
+  const SETTLED_CAP = 120;
+  const SPAWN_INTERVAL_MS = 240;
+  const SURFACE_SEL = '.jp-fact, .jp-card, .jp-card-face, .jp-quiz-prompt, .jp-word-card, .jp-modal-card, .jp-stat, .jp-opt, .jp-tool-btn, .jp-chart-cell, .jp-pill, .jp-mini-pill, .jp-word-cat, .jp-btn, .jp-fact-next, .jp-speak-btn';
 
-  let dpr = Math.min(window.devicePixelRatio || 1, 2);
-  let W = window.innerWidth, H = window.innerHeight;
+  // Light vs dark theme petal palettes: [stemBase, tip, vein]
+  const PALETTES = {
+    light: {
+      alphaScale: 0.88,
+      sheen: 'rgba(255, 255, 255, 0.45)',
+      colors: [
+        ['#f48fb1', '#ffe4ee', 'rgba(216, 90, 134, 0.32)'],
+        ['#f7a1c0', '#fff0f6', 'rgba(216, 90, 134, 0.28)'],
+        ['#ec7aa4', '#ffd8e7', 'rgba(194, 72, 118, 0.30)'],
+        ['#f9b6ce', '#fff6f9', 'rgba(210, 100, 140, 0.25)'],
+      ],
+    },
+    dark: {
+      alphaScale: 0.74,
+      sheen: 'rgba(255, 240, 248, 0.35)',
+      colors: [
+        ['#ff9abb', '#ffe3ee', 'rgba(255, 130, 170, 0.30)'],
+        ['#ffb3cc', '#fff0f6', 'rgba(255, 150, 185, 0.25)'],
+        ['#f782aa', '#ffd0e1', 'rgba(240, 100, 148, 0.28)'],
+        ['#ffc7da', '#fff5f8', 'rgba(255, 165, 195, 0.24)'],
+      ],
+    },
+  };
 
+  // Multi-layer depth presets: far (0), mid (1, settles on UI), foreground (2)
+  const LAYERS = [
+    { sizeMin: 4.5,  sizeMax: 6.4,  speed: 0.58, alphaMin: 0.42, alphaMax: 0.62, canSettle: false },
+    { sizeMin: 6.6,  sizeMax: 9.4,  speed: 1.00, alphaMin: 0.72, alphaMax: 0.94, canSettle: true  },
+    { sizeMin: 10.0, sizeMax: 13.0, speed: 1.24, alphaMin: 0.40, alphaMax: 0.58, canSettle: false },
+  ];
+
+  const getPalette = () => document.documentElement.getAttribute('data-theme') === 'dark' ? PALETTES.dark : PALETTES.light;
+  let palette = getPalette();
+
+  let enabled = (() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+    } catch {}
+    return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  })();
+
+  let dpr = 1, W = window.innerWidth, H = window.innerHeight;
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = window.innerWidth; H = window.innerHeight;
@@ -29,205 +64,305 @@
   }
   resize();
 
-  // ===== Surfaces (cached element list, recomputed periodically) =====
-  let surfaceEls = [];
+  // Cached surface rects + O(1) Map lookup for settled petals (zero per-petal layout queries)
+  let surfaceEls = [], surfaceRects = [], rectsDirty = true, lastRectRefresh = 0;
+  const surfaceRectMap = new Map();
+
   function rebuildSurfaceEls() {
     surfaceEls = Array.from(document.querySelectorAll(SURFACE_SEL));
+    rectsDirty = true;
   }
 
-  // Per-frame rect snapshot of currently visible surfaces.
-  let surfaceRects = [];
   function refreshSurfaceRects() {
     surfaceRects.length = 0;
+    surfaceRectMap.clear();
     for (let i = 0; i < surfaceEls.length; i++) {
       const el = surfaceEls[i];
-      if (el.offsetParent === null && el !== document.body) continue;
+      if (!el.isConnected || el.offsetParent === null) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 30 || r.bottom < -30 || r.top > H + 30) continue;
-      surfaceRects.push({ el, left: r.left, right: r.right, top: r.top });
+      const entry = { el, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      surfaceRects.push(entry);
+      surfaceRectMap.set(el, entry);
     }
   }
 
-  // ===== Wind from the side =====
-  // Layered sines: a slow base direction + slower gust + faster ripple.
-  // Returns a value roughly in [-1, +1.6]; positive = blowing rightward.
-  function wind(t) {
-    return 0.25
-         + Math.sin(t * 0.00035) * 0.55
-         + Math.sin(t * 0.0013)  * 0.25
-         + Math.sin(t * 0.0041)  * 0.1;
+  // Organic wind + periodic gusts + gentle pointer breeze
+  let gustPhase = 0, gustActive = 0, gustDir = 1;
+  let nextGustAt = 7000 + Math.random() * 5000;
+
+  function updateWind(t, dt) {
+    if (t >= nextGustAt) {
+      gustPhase = 0.001;
+      gustDir = Math.random() < 0.72 ? 1 : -0.75;
+      nextGustAt = t + 9000 + Math.random() * 7000;
+    }
+    if (gustPhase > 0) {
+      gustPhase += 0.009 * dt;
+      if (gustPhase >= Math.PI) { gustPhase = 0; gustActive = 0; }
+      else gustActive = Math.sin(gustPhase) * gustDir;
+    }
+    return 0.22 + Math.sin(t * 0.00032) * 0.45 + Math.sin(t * 0.0011) * 0.22 + Math.sin(t * 0.0037) * 0.09 + gustActive * 1.45;
   }
 
-  // ===== Petal =====
+  const pointer = { x: -9999, y: -9999, vx: 0, vy: 0, lastX: 0, lastY: 0, active: false };
+  window.addEventListener('pointermove', (e) => {
+    if (pointer.active) {
+      pointer.vx = Math.max(-6, Math.min(6, (e.clientX - pointer.lastX) * 0.35));
+      pointer.vy = Math.max(-4, Math.min(4, (e.clientY - pointer.lastY) * 0.25));
+    }
+    pointer.x = pointer.lastX = e.clientX;
+    pointer.y = pointer.lastY = e.clientY;
+    pointer.active = true;
+  }, { passive: true });
+
+  const pickLayer = () => { const r = Math.random(); return r < 0.28 ? 0 : r < 0.84 ? 1 : 2; };
+
   class Petal {
     constructor(initial) { this.reset(initial); }
     reset(initial) {
+      this.layerIdx = pickLayer();
+      const L = LAYERS[this.layerIdx];
       this.x = Math.random() * W;
-      this.y = initial ? Math.random() * H : -20 - Math.random() * 120;
-      this.vx = (Math.random() - 0.5) * 0.4;
-      this.vy = 0.15 + Math.random() * 0.3;
+      this.y = initial ? (-20 - Math.random() * H * 1.5) : (-18 - Math.random() * 110);
+      this.vx = (Math.random() - 0.5) * 0.45 * L.speed;
+      this.vy = (0.28 + Math.random() * 0.32) * L.speed;
       this.rot = Math.random() * Math.PI * 2;
-      this.vrot = (Math.random() - 0.5) * 0.04;
-      this.size = 5 + Math.random() * 5;
-      this.color = COLORS[Math.floor(Math.random() * COLORS.length)];
-      this.opacity = 0.55 + Math.random() * 0.35;
-      this.baseOpacity = this.opacity;
+      this.vrot = (Math.random() - 0.5) * 0.028;
+      this.flipPhase = Math.random() * Math.PI * 2;
+      this.flipSpeed = 0.028 + Math.random() * 0.036;
+      this.tiltPhase = Math.random() * Math.PI * 2;
+      this.tiltSpeed = 0.018 + Math.random() * 0.024;
+      this.size = L.sizeMin + Math.random() * (L.sizeMax - L.sizeMin);
+      this.colorIdx = Math.floor(Math.random() * 4);
+      this.baseOpacity = L.alphaMin + Math.random() * (L.alphaMax - L.alphaMin);
+      this.opacity = this.baseOpacity;
       this.swayPhase = Math.random() * Math.PI * 2;
-      this.swayAmp = 0.2 + Math.random() * 0.3;
-      this.settled = false;
-      this.settledEl = null;
-      this.settledOffX = 0;
+      this.swayAmp = 0.22 + Math.random() * 0.35;
+      this.settled = false; this.settledEl = null; this.settledOffX = 0; this.settledAt = 0;
+      this.fadingOut = false; this.fadeAlpha = 1;
     }
-    update(t) {
+
+    liftIntoFlight(windForce) {
+      this.settled = false; this.settledEl = null; this.fadingOut = false; this.fadeAlpha = 1;
+      this.vy = -0.35 - Math.random() * 0.45;
+      this.vx = windForce * (0.45 + Math.random() * 0.45);
+      this.vrot = (Math.random() - 0.5) * 0.05;
+    }
+
+    update(t, dt, windForce) {
       if (this.settled) {
         const el = this.settledEl;
-        if (!el || !el.isConnected || el.offsetParent === null || !el.matches(SURFACE_SEL)) {
-          // Surface gone or no longer allowed — drop petal back into flight
-          this.settled = false;
-          this.settledEl = null;
-          this.vy = 0.2;
-          return;
+        if (!el || !el.isConnected || el.offsetParent === null) {
+          this.liftIntoFlight(windForce * 0.3);
+          return true;
         }
-        const r = el.getBoundingClientRect();
-        if (r.bottom < -20 || r.top > H + 20) {
+        if (!this.fadingOut && Math.abs(gustActive) > 0.62 && (t - this.settledAt) > 2500 && Math.random() < 0.0045 * dt) {
+          this.liftIntoFlight(windForce);
+          return true;
+        }
+        if (this.fadingOut) {
+          this.fadeAlpha -= 0.012 * dt;
+          if (this.fadeAlpha <= 0) return false;
+        }
+        const r = surfaceRectMap.get(el);
+        if (!r || r.bottom < -20 || r.top > H + 20) {
           this.opacity = 0;
         } else {
           this.x = r.left + this.settledOffX;
-          this.y = r.top - this.size * 0.4;
-          this.opacity = this.baseOpacity;
-          this.rot += Math.sin(t * 0.001 + this.swayPhase) * 0.0015;
+          this.y = r.top - this.size * 0.35;
+          this.opacity = this.baseOpacity * this.fadeAlpha;
+          this.rot += Math.sin(t * 0.001 + this.swayPhase) * 0.0012 * dt;
         }
-        return;
+        return true;
       }
 
-      // Physics
-      this.vy += 0.006;                                                  // gravity
-      this.vx += Math.sin(t * 0.001 + this.swayPhase) * 0.018 * this.swayAmp; // gentle wind
-      this.vx += wind(t) * 0.012;                                        // global side wind
-      this.vx *= 0.985;                                                  // drag
-      if (this.vy > 1.3) this.vy = 1.3;
-      if (this.vx > 1.6) this.vx = 1.6;
-      if (this.vx < -1.6) this.vx = -1.6;
+      const L = LAYERS[this.layerIdx];
+      this.vy += 0.0055 * L.speed * dt;
+      this.vx += (Math.sin(t * 0.0012 + this.swayPhase) * 0.018 * this.swayAmp + windForce * 0.013 * L.speed) * dt;
 
-      this.x += this.vx;
-      this.y += this.vy;
-      this.rot += this.vrot;
+      if (pointer.active && (Math.abs(pointer.vx) > 0.1 || Math.abs(pointer.vy) > 0.1)) {
+        const dx = this.x - pointer.x, dy = this.y - pointer.y, d2 = dx * dx + dy * dy;
+        if (d2 < 14400) {
+          const f = 1 - Math.sqrt(d2) / 120;
+          this.vx += pointer.vx * 0.045 * f * dt;
+          this.vy += pointer.vy * 0.03 * f * dt;
+        }
+      }
 
-      // Wrap / respawn
-      if (this.y > H + 40) { this.reset(false); return; }
-      if (this.y < -300)   { this.reset(false); return; }
-      if (this.x < -30) this.x = W + 20;
-      if (this.x > W + 30) this.x = -20;
+      this.vx *= Math.pow(0.985, dt);
+      const maxVy = 1.25 * L.speed, maxVx = 2.1 * L.speed;
+      this.vy = Math.min(this.vy, maxVy);
+      this.vx = Math.max(-maxVx, Math.min(maxVx, this.vx));
+      this.x += this.vx * dt; this.y += this.vy * dt;
+      this.rot += this.vrot * dt;
+      this.flipPhase += this.flipSpeed * dt;
+      this.tiltPhase += this.tiltSpeed * dt;
 
-      // Collision with surface tops — only when descending
-      if (this.vy > 0) {
+      if (this.y > H + 40 || this.y < -320) { this.reset(false); return true; }
+      if (this.x < -36) this.x = W + 24;
+      if (this.x > W + 36) this.x = -24;
+
+      if (L.canSettle && this.vy > 0) {
         for (let i = 0; i < surfaceRects.length; i++) {
           const s = surfaceRects[i];
-          const top = s.top;
-          if (this.y >= top - 2 && this.y <= top + this.vy + 2 &&
-              this.x >= s.left && this.x <= s.right) {
-            this.settled = true;
-            this.settledEl = s.el;
-            this.settledOffX = (this.x - s.left) + (Math.random() - 0.5) * 6;
-            this.y = top - this.size * 0.4;
+          if (this.y >= s.top - 2 && this.y <= s.top + this.vy * dt + 2.5 && this.x >= s.left + 4 && this.x <= s.right - 4) {
+            this.settled = true; this.settledEl = s.el;
+            this.settledOffX = (this.x - s.left) + (Math.random() - 0.5) * 4;
+            this.settledAt = t; this.y = s.top - this.size * 0.35;
             this.vx = 0; this.vy = 0;
             break;
           }
         }
       }
+      return true;
     }
+
     draw(c) {
-      if (this.opacity <= 0.01) return;
+      const alpha = this.opacity * palette.alphaScale;
+      if (alpha <= 0.01) return;
+      const s = this.size;
+      const [cBase, cTip, cVein] = palette.colors[this.colorIdx % palette.colors.length];
+
       c.save();
       c.translate(this.x, this.y);
       c.rotate(this.rot);
-      c.globalAlpha = this.opacity;
-      c.fillStyle = this.color;
+      if (!this.settled) {
+        c.scale(0.34 + 0.66 * Math.abs(Math.cos(this.flipPhase)), 0.76 + 0.24 * Math.cos(this.tiltPhase));
+      } else {
+        c.scale(0.95, 0.58);
+      }
+      c.globalAlpha = alpha;
+
+      // Notched sakura petal silhouette with stem-to-tip pink gradient
+      const grad = c.createLinearGradient(0, s * 0.95, 0, -s * 0.92);
+      grad.addColorStop(0, cBase); grad.addColorStop(1, cTip);
+      c.fillStyle = grad;
       c.beginPath();
-      c.ellipse(0, 0, this.size, this.size * 0.55, 0, 0, Math.PI * 2);
+      c.moveTo(0, s * 0.95);
+      c.bezierCurveTo(s * 0.62, s * 0.66, s * 0.86, -s * 0.16, s * 0.34, -s * 0.92);
+      c.quadraticCurveTo(s * 0.14, -s * 0.84, 0, -s * 0.60);
+      c.quadraticCurveTo(-s * 0.14, -s * 0.84, -s * 0.34, -s * 0.92);
+      c.bezierCurveTo(-s * 0.86, -s * 0.16, -s * 0.62, s * 0.66, 0, s * 0.95);
+      c.closePath();
       c.fill();
-      // Subtle inner shadow for depth
-      c.globalAlpha = this.opacity * 0.25;
-      c.fillStyle = '#9b2c4a';
+
+      // Subtle light sheen on tumble highlight (fills notched petal silhouette before vein path)
+      if (!this.settled) {
+        const sheen = Math.max(0, Math.sin(this.flipPhase)) * 0.28;
+        if (sheen > 0.04) {
+          c.globalAlpha = alpha * sheen;
+          c.fillStyle = palette.sheen;
+          c.fill();
+          c.globalAlpha = alpha;
+        }
+      }
+
+      // Delicate center vein
+      c.strokeStyle = cVein;
+      c.lineWidth = Math.max(0.5, s * 0.065);
       c.beginPath();
-      c.ellipse(this.size * 0.15, 0, this.size * 0.35, this.size * 0.18, 0, 0, Math.PI * 2);
-      c.fill();
+      c.moveTo(0, s * 0.78);
+      c.lineTo(0, -s * 0.44);
+      c.stroke();
       c.restore();
     }
   }
 
   const petals = [];
-  // Seed petals only ABOVE the viewport so they fall in naturally — no random
-  // in-screen positions at start.
-  for (let i = 0; i < TARGET_FLYING; i++) {
-    const p = new Petal(false);
-    p.y = -20 - Math.random() * H * 2;
-    petals.push(p);
-  }
+  const seedPetals = () => {
+    petals.length = 0;
+    for (let i = 0; i < TARGET_FLYING; i++) petals.push(new Petal(true));
+  };
+  seedPetals();
 
-  // Anchor flying petals to the page (not the viewport): when the user
-  // scrolls, shift each flying petal by the same amount so it stays put
-  // relative to the page content beneath it.
-  let rectsDirty = true;
-  let lastRectRefresh = 0;
   let lastScrollY = window.scrollY;
   window.addEventListener('scroll', () => {
     const dy = window.scrollY - lastScrollY;
     lastScrollY = window.scrollY;
     rectsDirty = true;
-    if (dy === 0) return;
+    if (dy === 0 || !enabled) return;
     for (let i = 0; i < petals.length; i++) {
-      if (!petals[i].settled) petals[i].y -= dy;
+      const p = petals[i];
+      if (!p.settled) {
+        p.y -= dy * (p.layerIdx === 0 ? 0.55 : p.layerIdx === 2 ? 1.15 : 0.95);
+        p.vx += Math.max(-0.4, Math.min(0.4, dy * 0.004));
+      }
     }
   }, { passive: true });
 
-  let surfaceListAge = 0;
-  let lastSpawn = 0;
-  let rafId = null;
+  let surfaceListAge = 0, lastSpawn = 0, lastFrameTime = 0, rafId = null;
+
   function frame(t) {
-    if (document.hidden) { rafId = null; return; }
-    surfaceListAge += 16;
-    if (surfaceListAge > 1500) { rebuildSurfaceEls(); surfaceListAge = 0; rectsDirty = true; }
+    if (!enabled || document.hidden) { rafId = null; lastFrameTime = 0; return; }
+    const rawDt = lastFrameTime ? (t - lastFrameTime) : 16.6667;
+    lastFrameTime = t;
+    const dt = Math.max(0.2, Math.min(rawDt / 16.6667, 2.5));
+
+    surfaceListAge += rawDt;
+    if (surfaceListAge > 1800) { rebuildSurfaceEls(); surfaceListAge = 0; }
     if (rectsDirty || t - lastRectRefresh > 500) {
-      refreshSurfaceRects();
-      rectsDirty = false;
-      lastRectRefresh = t;
+      refreshSurfaceRects(); rectsDirty = false; lastRectRefresh = t;
     }
 
-    // Maintain a steady stream of new flying petals — they keep falling forever.
-    let flyingCount = 0, settledCount = 0;
+    const windForce = updateWind(t, dt);
+    const pDecay = Math.pow(0.88, dt);
+    pointer.vx *= pDecay; pointer.vy *= pDecay;
+
+    let flyingCount = 0, settledCount = 0, oldestActiveSettled = null;
     for (let i = 0; i < petals.length; i++) {
-      if (petals[i].settled) settledCount++;
+      const p = petals[i];
+      if (p.settled) { settledCount++; if (!p.fadingOut && !oldestActiveSettled) oldestActiveSettled = p; }
       else flyingCount++;
     }
-    // Memory cap: drop oldest settled petal once we exceed the cap (FIFO).
-    if (settledCount > SETTLED_CAP) {
-      for (let i = 0; i < petals.length; i++) {
-        if (petals[i].settled) { petals.splice(i, 1); break; }
-      }
-    }
-    // Always keep the air populated with falling petals.
+    if (settledCount > SETTLED_CAP && oldestActiveSettled) oldestActiveSettled.fadingOut = true;
     if (flyingCount < TARGET_FLYING && t - lastSpawn > SPAWN_INTERVAL_MS) {
       petals.push(new Petal(false));
       lastSpawn = t;
     }
 
     ctx.clearRect(0, 0, W, H);
-    for (let i = 0; i < petals.length; i++) {
-      petals[i].update(t);
-      petals[i].draw(ctx);
+    for (let i = petals.length - 1; i >= 0; i--) {
+      if (!petals[i].update(t, dt, windForce)) petals.splice(i, 1);
+    }
+    for (let layer = 0; layer < 3; layer++) {
+      for (let i = 0; i < petals.length; i++) {
+        if (petals[i].layerIdx === layer) petals[i].draw(ctx);
+      }
     }
     rafId = requestAnimationFrame(frame);
   }
 
-  window.addEventListener('resize', () => { resize(); rebuildSurfaceEls(); rectsDirty = true; });
+  function applyEnabledState(persist) {
+    if (persist) { try { localStorage.setItem(STORAGE_KEY, String(enabled)); } catch {} }
+    canvas.style.display = enabled ? 'block' : 'none';
+    canvas.classList.toggle('sakura-active', enabled);
+    if (!enabled) {
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      lastFrameTime = 0;
+      ctx.clearRect(0, 0, W, H);
+      return;
+    }
+    resize();
+    rebuildSurfaceEls();
+    if (!petals.length) seedPetals();
+    if (rafId === null && !document.hidden) { lastFrameTime = 0; rafId = requestAnimationFrame(frame); }
+  }
+
+  new MutationObserver(() => { palette = getPalette(); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  window.addEventListener('resize', () => { resize(); rebuildSurfaceEls(); });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && rafId === null) {
-      rectsDirty = true;
-      rafId = requestAnimationFrame(frame);
+    if (!document.hidden && enabled && rafId === null) {
+      rectsDirty = true; lastFrameTime = 0; rafId = requestAnimationFrame(frame);
     }
   });
 
-  rebuildSurfaceEls();
-  rafId = requestAnimationFrame(frame);
+  window.SakuraPetals = {
+    isEnabled: () => enabled,
+    setEnabled(val) { enabled = !!val; applyEnabledState(true); },
+  };
+
+  applyEnabledState(false);
 })();

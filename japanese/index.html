@@ -12,6 +12,7 @@
   <link rel="apple-touch-icon" href="/images/icon-192.png">
   <link rel="stylesheet" href="../css/main.css">
   <link rel="stylesheet" href="../css/japanese.css">
+  <link rel="stylesheet" href="../css/japanese-modes.css">
 </head>
 <body>
   <canvas id="sakuraCanvas" class="sakura-canvas" aria-hidden="true"></canvas>
@@ -317,6 +318,10 @@
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         Export
       </button>
+      <button class="jp-tool-btn" id="sakuraToggle" type="button" aria-pressed="true" title="Toggle falling cherry blossoms">
+        <span aria-hidden="true">🌸</span>
+        <span id="sakuraToggleLabel">Petals: On</span>
+      </button>
     </section>
 
   </main>
@@ -361,7 +366,10 @@
   <script src="../js/main.js"></script>
   <script src="../js/interactions-common.js"></script>
   <script src="../js/japanese-data.js"></script>
-  <script src="../js/japanese.js"></script>
   <script src="../js/japanese-petals.js"></script>
+  <script src="../js/japanese-core.js"></script>
+  <script src="../js/japanese-chart.js"></script>
+  <script src="../js/japanese-words.js"></script>
+  <script src="../js/japanese.js"></script>
 </body>
 </html>
