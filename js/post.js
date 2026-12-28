@@ -1,28 +1,50 @@
 // Shared post rendering logic for blogs and inprogress sections
 (function() {
+  const escapeHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+
+  function resolveMarkdownImageHref(href) {
+    if (!href || typeof href !== 'string') return '';
+    if (/^(https?:)?\/\//i.test(href) || href.startsWith('data:') || href.startsWith('/')) {
+      if (href.startsWith('/assets/img/')) return '/images/' + href.slice('/assets/img/'.length);
+      if (href.startsWith('/static/images/')) return '/images/' + href.slice('/static/images/'.length);
+      return href;
+    }
+    if (href.startsWith('../../images/')) return '/images/' + href.slice('../../images/'.length);
+    if (href.startsWith('../images/')) return '/images/' + href.slice('../images/'.length);
+    if (href.startsWith('images/')) return '/images/' + href.slice('images/'.length);
+    if (!href.includes('/')) return '/images/' + href;
+    return href;
+  }
+
+  function restoreMathSafely(sanitizedHtml, mathPlaceholders) {
+    // Escape HTML metacharacters inside restored LaTeX so math blocks cannot bypass DOMPurify.
+    return sanitizedHtml.replace(/xMATHPLACEHOLDERx(\d+)xENDMATHx/g, (_, idx) => {
+      const raw = mathPlaceholders[parseInt(idx, 10)] || '';
+      return escapeHtml(raw);
+    });
+  }
+
+  window.PostHelpers = { resolveMarkdownImageHref, restoreMathSafely, escapeHtml };
+
+  const contentEl = document.getElementById('content');
+  if (!contentEl) return;
+
   const params = new URLSearchParams(window.location.search);
   const postName = params.get('p');
   const section = params.get('section') || 'blogs';
 
-  const escapeHtmlText = (s) => {
-    const d = document.createElement('div');
-    d.textContent = s == null ? '' : String(s);
-    return d.innerHTML;
-  };
-
-  // Map section names to content folder paths. Only known sections are allowed — an
-  // unknown section is NOT used verbatim as a path segment.
   const sectionFolders = {
     'blogs': 'blog-posts',
     'inprogress': 'drafts'
   };
   const contentFolder = sectionFolders[section];
-
-  // Validate the slug: filename-safe characters only, and reject parent-dir traversal.
-  const validSlug = !!postName && /^[A-Za-z0-9._/-]{1,200}$/.test(postName) && !postName.includes('..');
+  const validSlug = !!postName && /^[A-Za-z0-9._/-]{1,200}$/.test(postName) &&
+    !postName.includes('..') && !postName.startsWith('/') && !postName.endsWith('/');
 
   if (!postName || !contentFolder || !validSlug) {
-    document.getElementById('content').innerHTML = '<p class="error">No post specified.</p>';
+    contentEl.innerHTML = '<p class="error">No post specified.</p>';
     return;
   }
 
@@ -39,7 +61,6 @@
 
       document.title = title + ' - Basu Jindal';
 
-      // Update Schema.org JSON-LD
       const schemaScript = document.getElementById('schema-json-ld');
       if (schemaScript) {
         const schema = JSON.parse(schemaScript.textContent);
@@ -49,20 +70,15 @@
         schemaScript.textContent = JSON.stringify(schema);
       }
 
-      // Build TOC
       const headings = content.match(/^##\s+.+$/gm) || [];
       const toc = headings.length ? '<nav class="toc"><h3>Table of Contents</h3><ul>' +
         headings.map(h => {
-          const text = h.replace(/^##\s+/, '');
-          return `<li><a href="#${text.toLowerCase().replace(/[^\w]+/g, '-')}">${escapeHtmlText(text)}</a></li>`;
+          const headingText = h.replace(/^##\s+/, '');
+          return `<li><a href="#${escapeHtml(headingText.toLowerCase().replace(/[^\w]+/g, '-'))}">${escapeHtml(headingText)}</a></li>`;
         }).join('') + '</ul></nav>' : '';
 
-      // Configure marked
       marked.setOptions({ gfm: true, breaks: false });
 
-      // Protect math blocks from markdown processing (underscores get eaten). Use a
-      // plain-text marker (not an HTML comment) so DOMPurify keeps it — comments are
-      // stripped during sanitization.
       const mathPlaceholders = [];
       const mathMarker = (i) => `xMATHPLACEHOLDERx${i}xENDMATHx`;
       content = content.replace(/\$\$([\s\S]*?)\$\$/g, (match) => {
@@ -77,33 +93,21 @@
       marked.use({ renderer: {
         heading(token) {
           const id = token.text.toLowerCase().replace(/[^\w]+/g, '-');
-          return `<h${token.depth} id="${id}">${token.text}</h${token.depth}>`;
+          return `<h${token.depth} id="${escapeHtml(id)}">${token.text}</h${token.depth}>`;
         },
         image(token) {
-          let href = token.href;
-          const prefixes = ['../images/', '', 'images/', '/assets/img/', '/static/images/'];
-          const targets = [`../${contentFolder}/images/`, `../${contentFolder}/images/`, `../${contentFolder}/`, `../${contentFolder}/images/`, `../${contentFolder}/images/`];
-          prefixes.forEach((p, i) => {
-            if (href?.startsWith(p) || (p === '' && href && !href.includes('/')))
-              href = targets[i] + href.substring(p.length);
-          });
-          return `<img src="${href}" alt="${token.text || ''}" title="${token.title || ''}" loading="lazy">`;
+          const href = resolveMarkdownImageHref(token.href);
+          return `<img src="${escapeHtml(href)}" alt="${escapeHtml(token.text || '')}" title="${escapeHtml(token.title || '')}" loading="lazy">`;
         }
       }});
 
-      // Sanitize the rendered markdown before inserting. Defense-in-depth: blog .md
-      // files are author-controlled, but this neutralizes any raw HTML/script and keeps
-      // a future content source from becoming a stored-XSS sink.
       let html = DOMPurify.sanitize(marked.parse(content));
-      // Restore math markers AFTER sanitizing (they are plain text, so they survive),
-      // then KaTeX renders them below.
-      html = html.replace(/xMATHPLACEHOLDERx(\d+)xENDMATHx/g, (_, i) => mathPlaceholders[parseInt(i)]);
+      html = restoreMathSafely(html, mathPlaceholders);
 
-      document.getElementById('content').innerHTML = `
-        <div class="post-header"><h1>${escapeHtmlText(title)}</h1>${date ? `<time class="post-date">${escapeHtmlText(date)}</time>` : ''}</div>
+      contentEl.innerHTML = `
+        <div class="post-header"><h1>${escapeHtml(title)}</h1>${date ? `<time class="post-date">${escapeHtml(date)}</time>` : ''}</div>
         ${html}`;
 
-      // Add TOC sidebar
       if (toc) {
         const tocSidebar = document.createElement('aside');
         tocSidebar.className = 'toc-sidebar';
@@ -125,15 +129,13 @@
         mobileTocModal.addEventListener('click', e => { if (e.target === mobileTocModal || e.target.tagName === 'A') mobileTocModal.classList.remove('open'); });
       }
 
-      // Render math and highlight code
-      renderMathInElement(document.getElementById('content'), {
+      renderMathInElement(contentEl, {
         delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false},
                      {left: '\\[', right: '\\]', display: true}, {left: '\\(', right: '\\)', display: false}],
         throwOnError: false
       });
       hljs.highlightAll();
 
-      // Add copy buttons to code blocks
       document.querySelectorAll('pre code').forEach(block => {
         const btn = document.createElement('button');
         btn.className = 'copy-btn';
@@ -148,14 +150,13 @@
         });
       });
 
-      // Go to top button
       const goToTopBtn = document.createElement('button');
       goToTopBtn.className = 'go-to-top';
       goToTopBtn.setAttribute('aria-label', 'Go to top');
       goToTopBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>';
       document.body.appendChild(goToTopBtn);
       goToTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
-      window.addEventListener('scroll', () => goToTopBtn.classList.toggle('visible', window.scrollY > 300));
+      window.addEventListener('scroll', () => goToTopBtn.classList.toggle('visible', window.scrollY > 300), { passive: true });
     })
-    .catch(err => { document.getElementById('content').innerHTML = `<p class="error">Error loading post: ${err.message}</p>`; });
+    .catch(err => { contentEl.innerHTML = `<p class="error">Error loading post: ${escapeHtml(err.message)}</p>`; });
 })();

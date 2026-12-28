@@ -159,7 +159,8 @@ window.StatsCharts = (function() {
   }
 
   function formatDate(dateStr) {
-    const date = new Date(dateStr);
+    const normalized = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr + 'T00:00:00' : dateStr;
+    const date = new Date(normalized);
     return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   }
 

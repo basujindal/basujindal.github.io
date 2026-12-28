@@ -1,5 +1,58 @@
 /* Thoughts CSS - Auth, Compose Box, Feed, Post Cards */
 
+/* Page header row + owner notifications bell */
+.thoughts-header-row { position: relative; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+.thoughts-header-row .page-title { margin-bottom: 0; }
+.owner-notify-wrap { position: relative; }
+.owner-notify-wrap.hidden { display: none; }
+.owner-notify-btn { position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--card-bg); border: 1px solid var(--border); color: var(--text); cursor: pointer; transition: background 0.2s, border-color 0.2s, color 0.2s; }
+.owner-notify-btn:hover { background: var(--code-bg); border-color: var(--accent); color: var(--accent); }
+.owner-notify-btn svg { width: 20px; height: 20px; }
+.owner-notify-badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: #e74c3c; color: #fff; font-size: 0.7rem; font-weight: 600; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.owner-notify-badge.hidden { display: none; }
+.owner-notify-popover { position: absolute; top: calc(100% + 8px); right: 0; width: 340px; max-width: calc(100vw - 2rem); background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px var(--shadow); z-index: 300; overflow: hidden; }
+.owner-notify-popover.hidden { display: none; }
+.notify-push-section { padding: 0.85rem 1rem; border-bottom: 1px solid var(--border); background: var(--code-bg); }
+.notify-push-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.notify-push-title { font-size: 0.85rem; font-weight: 600; color: var(--text); }
+.notify-push-status { font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.15rem; }
+.notify-push-btn { padding: 0.35rem 0.75rem; border-radius: 16px; border: 1px solid var(--accent); background: transparent; color: var(--text); font-size: 0.8rem; font-weight: 500; cursor: pointer; flex-shrink: 0; transition: background 0.2s, color 0.2s; }
+.notify-push-btn:hover:not(:disabled) { background: var(--accent); color: var(--bg); }
+.notify-push-btn.active { background: var(--accent); color: var(--bg); }
+.notify-push-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.notify-activity-header { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 1rem; border-bottom: 1px solid var(--border); font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
+.notify-mark-read-btn { background: none; border: none; color: var(--accent); font-size: 0.78rem; cursor: pointer; padding: 0.15rem 0.3rem; border-radius: 4px; }
+.notify-mark-read-btn:hover { background: var(--code-bg); }
+.owner-notify-list { max-height: 320px; overflow-y: auto; }
+.notify-item { display: flex; align-items: flex-start; gap: 0.65rem; width: 100%; padding: 0.7rem 1rem; text-align: left; background: transparent; border: none; border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.15s; font: inherit; }
+.notify-item:last-child { border-bottom: none; }
+.notify-item:hover { background: var(--code-bg); }
+.notify-item.unread { background: rgba(59, 130, 246, 0.08); }
+.notify-item-avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--code-bg); display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); flex-shrink: 0; overflow: hidden; }
+.notify-item-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.notify-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.notify-item-summary { font-size: 0.83rem; color: var(--text); line-height: 1.35; word-wrap: break-word; }
+.notify-item-time { font-size: 0.72rem; color: var(--text-secondary); }
+.notify-empty { padding: 1.5rem 1rem; text-align: center; font-size: 0.85rem; color: var(--text-secondary); }
+
+/* Shared Emoji Picker popover */
+.emoji-picker-popover { position: absolute; width: 296px; max-width: calc(100vw - 16px); background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px var(--shadow); z-index: 1200; overflow: hidden; }
+.emoji-picker-popover.hidden { display: none; }
+.emoji-picker-header { padding: 0.5rem; border-bottom: 1px solid var(--border); }
+.emoji-picker-search { width: 100%; padding: 0.4rem 0.65rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 0.85rem; font-family: inherit; }
+.emoji-picker-search:focus { outline: none; border-color: var(--accent); }
+.emoji-picker-tabs { display: flex; justify-content: space-around; padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--border); background: var(--code-bg); }
+.emoji-picker-tab { background: transparent; border: none; border-radius: 6px; padding: 0.25rem 0.45rem; font-size: 1rem; cursor: pointer; opacity: 0.65; transition: background 0.15s, opacity 0.15s; }
+.emoji-picker-tab:hover, .emoji-picker-tab.active { opacity: 1; background: var(--card-bg); }
+.emoji-picker-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 0.45rem; max-height: 200px; overflow-y: auto; }
+.emoji-btn { background: transparent; border: none; border-radius: 6px; height: 32px; font-size: 1.2rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.12s, transform 0.12s; }
+.emoji-btn:hover { background: var(--code-bg); transform: scale(1.15); }
+.emoji-picker-empty { grid-column: 1 / -1; text-align: center; padding: 1.25rem 0.5rem; font-size: 0.82rem; color: var(--text-secondary); }
+
+/* Hash jump highlight */
+@keyframes postHighlight { 0% { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.28); } 100% { border-color: var(--border); box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 4px 12px var(--shadow); } }
+.post-card.hash-highlight { animation: postHighlight 2s ease-out; }
+
 /* Auth buttons */
 .auth-buttons { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; }
 .github-login-btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.6rem 1.25rem; background: #24292e; color: white; border: none; border-radius: 8px; font-size: 0.9rem; font-weight: 500; cursor: pointer; transition: background 0.2s, transform 0.2s; }
@@ -35,7 +88,7 @@
 /* Inline edit */
 .inline-edit-textarea { width: 100%; min-height: 60px; max-height: 400px; padding: 0.75rem; border: 1px solid var(--accent); border-radius: 8px; background: var(--bg); color: var(--text); font-family: inherit; font-size: 1rem; line-height: 1.6; resize: none; overflow-y: auto; white-space: pre-wrap; word-wrap: break-word; }
 .inline-edit-textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 99, 102, 241), 0.1); }
-.inline-edit-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem; }
+.inline-edit-actions { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
 .inline-edit-cancel { padding: 0.4rem 1rem; background: transparent; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: background 0.2s, color 0.2s; }
 .inline-edit-cancel:hover { background: var(--code-bg); color: var(--text); }
 .inline-edit-save { padding: 0.4rem 1rem; background: var(--accent); color: white; border: none; border-radius: 6px; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: background 0.2s, opacity 0.2s; }
@@ -93,8 +146,7 @@
 .post-action:hover { background: var(--code-bg); color: var(--accent); }
 .post-action.liked { color: #e74c3c; }
 .post-action.liked:hover { background: rgba(231, 76, 60, 0.1); }
-/* Like button hidden for now — remove this rule to re-enable */
-.post-action.like-btn { display: none; }
+
 .post-action svg { width: 18px; height: 18px; }
 .post-action-count { font-weight: 500; }
 .share-btn { display: flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.75rem; border: none; border-radius: 20px; background: transparent; color: var(--text-secondary); font-size: 0.85rem; cursor: pointer; transition: background 0.2s, color 0.2s; }

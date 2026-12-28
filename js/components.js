@@ -15,6 +15,7 @@
       <a href="/blogs/">Blogs</a>
       <a href="/thoughts/">Thoughts</a>
       <a href="/diffchecker/">Diff Checker</a>
+      <a href="/splats/">Splats</a>
       <!-- Hidden for now — uncomment to restore
       <a href="/job_search/">Search Jobs</a>
       <a href="/photography/">Astro Photography</a>
@@ -38,8 +39,8 @@
     <div class="footer-content">
       <p>&copy; ${currentYear} Basu Jindal</p>
       <div class="footer-links">
-        <a href="https://www.linkedin.com/in/basujindal/" target="_blank" aria-label="LinkedIn" class="social-icon">${linkedinIcon}</a>
-        <a href="https://github.com/basujindal" target="_blank" aria-label="GitHub" class="social-icon">${githubIcon}</a>
+        <a href="https://www.linkedin.com/in/basujindal/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" class="social-icon">${linkedinIcon}</a>
+        <a href="https://github.com/basujindal" target="_blank" rel="noopener noreferrer" aria-label="GitHub" class="social-icon">${githubIcon}</a>
       </div>
     </div>
   `;
@@ -67,7 +68,8 @@
     if (nav && userName) {
       const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const githubMark = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>';
-      const avatarHTML = userAvatar ? `<img src="${esc(userAvatar)}" alt="${esc(userName)}">` : githubMark;
+      const safeAvatar = (userAvatar && /^https?:\/\//i.test(userAvatar)) ? userAvatar : '';
+      const avatarHTML = safeAvatar ? `<img src="${esc(safeAvatar)}" alt="${esc(userName)}">` : githubMark;
 
       const menu = document.createElement('div');
       menu.className = 'user-menu';
@@ -97,12 +99,14 @@
           menuBtn.setAttribute('aria-expanded', 'false');
         }
       });
-      menu.querySelector('#logout-btn').addEventListener('click', () => {
+      menu.querySelector('#logout-btn').addEventListener('click', async () => {
         localStorage.removeItem('thoughts_is_owner');
         localStorage.removeItem('thoughts_user_name');
         localStorage.removeItem('thoughts_user_avatar');
         const apiBase = (window.APP_CONFIG && window.APP_CONFIG.API_BASE) || 'https://server.basujindal.me/api';
-        fetch(apiBase + '/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+        try {
+          await fetch(apiBase + '/auth/logout', { method: 'POST', credentials: 'include' });
+        } catch {}
         window.location.reload();
       });
     }
@@ -155,16 +159,8 @@
       const pagePath = currentPath.replace(/^\//, '').replace(/\/$/, '').replace(/\/index\.html$/, '');
 
       if (linkPath === pagePath ||
-          (pagePath.startsWith('blogs') && href.includes('/blogs/')) ||
-          (pagePath.startsWith('photography') && href.includes('photography')) ||
-          (pagePath.startsWith('inprogress') && href.includes('inprogress')) ||
-          (pagePath.startsWith('diffchecker') && href.includes('diffchecker')) ||
-          (pagePath.startsWith('notifications') && href.includes('notifications')) ||
-          (pagePath.startsWith('job_search') && href.includes('job_search')) ||
-          (pagePath.startsWith('thoughts') && href.includes('thoughts')) ||
-          (pagePath.startsWith('stats') && href.includes('stats')) ||
-          (pagePath.startsWith('japanese') && href.includes('japanese')) ||
-          (pagePath.startsWith('post') && href.includes('/blogs/'))) {
+          (linkPath && (pagePath === linkPath || pagePath.startsWith(linkPath + '/'))) ||
+          (pagePath === 'post' && linkPath === 'blogs')) {
         link.classList.add('active');
       }
     }

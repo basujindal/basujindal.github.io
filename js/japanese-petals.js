@@ -168,10 +168,13 @@
   // Anchor flying petals to the page (not the viewport): when the user
   // scrolls, shift each flying petal by the same amount so it stays put
   // relative to the page content beneath it.
+  let rectsDirty = true;
+  let lastRectRefresh = 0;
   let lastScrollY = window.scrollY;
   window.addEventListener('scroll', () => {
     const dy = window.scrollY - lastScrollY;
     lastScrollY = window.scrollY;
+    rectsDirty = true;
     if (dy === 0) return;
     for (let i = 0; i < petals.length; i++) {
       if (!petals[i].settled) petals[i].y -= dy;
@@ -180,10 +183,16 @@
 
   let surfaceListAge = 0;
   let lastSpawn = 0;
+  let rafId = null;
   function frame(t) {
+    if (document.hidden) { rafId = null; return; }
     surfaceListAge += 16;
-    if (surfaceListAge > 1500) { rebuildSurfaceEls(); surfaceListAge = 0; }
-    refreshSurfaceRects();
+    if (surfaceListAge > 1500) { rebuildSurfaceEls(); surfaceListAge = 0; rectsDirty = true; }
+    if (rectsDirty || t - lastRectRefresh > 500) {
+      refreshSurfaceRects();
+      rectsDirty = false;
+      lastRectRefresh = t;
+    }
 
     // Maintain a steady stream of new flying petals — they keep falling forever.
     let flyingCount = 0, settledCount = 0;
@@ -208,11 +217,17 @@
       petals[i].update(t);
       petals[i].draw(ctx);
     }
-    requestAnimationFrame(frame);
+    rafId = requestAnimationFrame(frame);
   }
 
-  window.addEventListener('resize', () => { resize(); rebuildSurfaceEls(); });
+  window.addEventListener('resize', () => { resize(); rebuildSurfaceEls(); rectsDirty = true; });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && rafId === null) {
+      rectsDirty = true;
+      rafId = requestAnimationFrame(frame);
+    }
+  });
 
   rebuildSurfaceEls();
-  requestAnimationFrame(frame);
+  rafId = requestAnimationFrame(frame);
 })();

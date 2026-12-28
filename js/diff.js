@@ -1,416 +1,655 @@
-const text1 = document.getElementById('text1');
-const text2 = document.getElementById('text2');
-const text1Overlay = document.getElementById('text1-overlay');
-const text2Overlay = document.getElementById('text2-overlay');
-const text1Gutter = document.getElementById('text1-gutter');
-const text2Gutter = document.getElementById('text2-gutter');
-const diffOutput = document.getElementById('diff-output');
-const addedCount = document.getElementById('added-count');
-const removedCount = document.getElementById('removed-count');
-const unchangedCount = document.getElementById('unchanged-count');
-const charDiffToggle = document.getElementById('char-diff-toggle');
-const lineNumbersToggle = document.getElementById('line-numbers-toggle');
-const inlineDiffToggle = document.getElementById('inline-diff-toggle');
-const fullscreenBtn = document.getElementById('fullscreen-btn');
-const exitFullscreenBtn = document.getElementById('exit-fullscreen-btn');
-const swapBtn = document.getElementById('swap-btn');
-const swapBtnFs = document.getElementById('swap-btn-fs');
-const lineNumbersToggleFs = document.getElementById('line-numbers-toggle-fs');
-const charDiffToggleFs = document.getElementById('char-diff-toggle-fs');
-const inlineDiffToggleFs = document.getElementById('inline-diff-toggle-fs');
-const diffOnlyToggle = document.getElementById('diff-only-toggle');
+(function() {
+  const MAX_DP_CELLS = 2_500_000;
+  const MAX_PAIR_MATRIX = 4000;
+  const SLIDING_PAIR_WINDOW = 15;
+  const IMMEDIATE_LINE_THRESHOLD = 600;
 
-let isDiffOnlyMode = false;
-let timeout;
+  const graphemeSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null;
 
-// Swap texts
-function swapTexts() {
-    [text1.value, text2.value] = [text2.value, text1.value];
-    computeDiff();
-}
-swapBtn.addEventListener('click', swapTexts);
-swapBtnFs.addEventListener('click', swapTexts);
+  function normalizeText(str) {
+    return String(str == null ? '' : str).replace(/\r\n?/g, '\n');
+  }
 
-// Sync paired toggles
-function syncToggle(a, b, callback) {
-    const handler = (src, tgt) => () => {
-        tgt.checked = src.checked;
-        callback?.();
-        clearTimeout(timeout);
-        computeDiff();
-    };
-    a.addEventListener('change', handler(a, b));
-    b.addEventListener('change', handler(b, a));
-}
+  function splitGraphemes(str) {
+    if (!str) return [];
+    if (graphemeSegmenter) {
+      return Array.from(graphemeSegmenter.segment(str), s => s.segment);
+    }
+    return Array.from(str);
+  }
 
-function updateInlineMode() {
+  function escapeHtml(text) {
+    return String(text == null ? '' : text).replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  // Fast array diff: trims common prefix/suffix, uses flat Int32Array DP + push/reverse,
+  // with linear fallback if the changed region exceeds MAX_DP_CELLS.
+  function diffArrays(a, b) {
+    const m = a.length;
+    const n = b.length;
+    let start = 0;
+    while (start < m && start < n && a[start] === b[start]) start++;
+
+    let endA = m;
+    let endB = n;
+    while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+      endA--;
+      endB--;
+    }
+
+    const result = [];
+    for (let i = 0; i < start; i++) {
+      result.push({ type: 'unchanged', value: a[i] });
+    }
+
+    const midM = endA - start;
+    const midN = endB - start;
+
+    if (midM === 0) {
+      for (let j = start; j < endB; j++) result.push({ type: 'added', value: b[j] });
+    } else if (midN === 0) {
+      for (let i = start; i < endA; i++) result.push({ type: 'removed', value: a[i] });
+    } else if (midM * midN > MAX_DP_CELLS) {
+      for (let i = start; i < endA; i++) result.push({ type: 'removed', value: a[i] });
+      for (let j = start; j < endB; j++) result.push({ type: 'added', value: b[j] });
+    } else {
+      const stride = midN + 1;
+      const dp = new Int32Array((midM + 1) * stride);
+      for (let i = 1; i <= midM; i++) {
+        const row = i * stride;
+        const prevRow = (i - 1) * stride;
+        const ai = a[start + i - 1];
+        for (let j = 1; j <= midN; j++) {
+          if (ai === b[start + j - 1]) {
+            dp[row + j] = dp[prevRow + j - 1] + 1;
+          } else {
+            const up = dp[prevRow + j];
+            const left = dp[row + j - 1];
+            dp[row + j] = up >= left ? up : left;
+          }
+        }
+      }
+
+      const midDiff = [];
+      let i = midM;
+      let j = midN;
+      while (i > 0 || j > 0) {
+        if (i > 0 && j > 0 && a[start + i - 1] === b[start + j - 1]) {
+          midDiff.push({ type: 'unchanged', value: a[start + i - 1] });
+          i--;
+          j--;
+        } else if (j > 0 && (i === 0 || dp[i * stride + (j - 1)] >= dp[(i - 1) * stride + j])) {
+          midDiff.push({ type: 'added', value: b[start + j - 1] });
+          j--;
+        } else {
+          midDiff.push({ type: 'removed', value: a[start + i - 1] });
+          i--;
+        }
+      }
+      for (let k = midDiff.length - 1; k >= 0; k--) {
+        result.push(midDiff[k]);
+      }
+    }
+
+    for (let i = endA; i < m; i++) {
+      result.push({ type: 'unchanged', value: a[i] });
+    }
+    return result;
+  }
+
+  function charDiff(s1, s2) {
+    return diffArrays(splitGraphemes(s1), splitGraphemes(s2));
+  }
+
+  // O(L1 + L2) multiset overlap upper bound to avoid running LCS on dissimilar line pairs
+  function fastBagSimilarity(g1, g2) {
+    const maxLen = Math.max(g1.length, g2.length);
+    if (maxLen === 0) return 0;
+    const counts = new Map();
+    for (let i = 0; i < g1.length; i++) {
+      counts.set(g1[i], (counts.get(g1[i]) || 0) + 1);
+    }
+    let common = 0;
+    for (let j = 0; j < g2.length; j++) {
+      const c = counts.get(g2[j]);
+      if (c > 0) {
+        common++;
+        counts.set(g2[j], c - 1);
+      }
+    }
+    return common / maxLen;
+  }
+
+  function findSimilarPairs(removed, added) {
+    if (!removed.length || !added.length) return [];
+    const remGraphemes = removed.map(splitGraphemes);
+    const addGraphemes = added.map(splitGraphemes);
+    const pairs = [];
+    const usedAdded = new Set();
+    const useWindow = removed.length * added.length > MAX_PAIR_MATRIX;
+
+    for (let remIdx = 0; remIdx < removed.length; remIdx++) {
+      const g1 = remGraphemes[remIdx];
+      let bestMatch = -1;
+      let bestScore = 0.3;
+      let bestDiff = null;
+
+      const jStart = useWindow ? Math.max(0, remIdx - SLIDING_PAIR_WINDOW) : 0;
+      const jEnd = useWindow ? Math.min(added.length, remIdx + SLIDING_PAIR_WINDOW + 1) : added.length;
+
+      for (let addIdx = jStart; addIdx < jEnd; addIdx++) {
+        if (usedAdded.has(addIdx)) continue;
+        const g2 = addGraphemes[addIdx];
+        const maxLen = Math.max(g1.length, g2.length);
+        if (maxLen === 0) continue;
+        // Skip pairs that cannot possibly beat current bestScore
+        if (fastBagSimilarity(g1, g2) <= bestScore) continue;
+
+        const d = diffArrays(g1, g2);
+        let common = 0;
+        for (let k = 0; k < d.length; k++) {
+          if (d[k].type === 'unchanged') common++;
+        }
+        const score = common / maxLen;
+        if (score > bestScore) {
+          bestScore = score;
+          bestMatch = addIdx;
+          bestDiff = d;
+        }
+      }
+
+      if (bestMatch !== -1) {
+        pairs.push({
+          removed: removed[remIdx],
+          added: added[bestMatch],
+          remIdx,
+          addIdx: bestMatch,
+          charDiff: bestDiff,
+        });
+        usedAdded.add(bestMatch);
+      }
+    }
+    return pairs;
+  }
+
+  // Group contiguous runs of removed/added items (in any order) into hunks
+  function groupHunks(lineDiff) {
+    const groups = [];
+    let leftLine = 0;
+    let rightLine = 0;
+    let i = 0;
+
+    while (i < lineDiff.length) {
+      if (lineDiff[i].type === 'unchanged') {
+        leftLine++;
+        rightLine++;
+        groups.push({ type: 'unchanged', value: lineDiff[i].value, leftLine, rightLine });
+        i++;
+      } else {
+        const removedLines = [];
+        const removedNums = [];
+        const addedLines = [];
+        const addedNums = [];
+        while (i < lineDiff.length && lineDiff[i].type !== 'unchanged') {
+          if (lineDiff[i].type === 'removed') {
+            leftLine++;
+            removedLines.push(lineDiff[i].value);
+            removedNums.push(leftLine);
+          } else {
+            rightLine++;
+            addedLines.push(lineDiff[i].value);
+            addedNums.push(rightLine);
+          }
+          i++;
+        }
+        groups.push({ type: 'hunk', removedLines, removedNums, addedLines, addedNums });
+      }
+    }
+    return groups;
+  }
+
+  // Emit hunk rows in ascending source order so line numbers never jump backwards
+  function orderHunkEntries(hunk, pairs) {
+    const pairByRem = new Map();
+    const pairedAdd = new Set();
+    pairs.forEach(p => {
+      pairByRem.set(p.remIdx, p);
+      pairedAdd.add(p.addIdx);
+    });
+
+    const entries = [];
+    let nextAdd = 0;
+
+    for (let r = 0; r < hunk.removedLines.length; r++) {
+      const pair = pairByRem.get(r);
+      if (pair) {
+        // Emit any unpaired added lines that appeared before this paired added line
+        while (nextAdd < pair.addIdx) {
+          if (!pairedAdd.has(nextAdd)) {
+            entries.push({
+              type: 'added',
+              value: hunk.addedLines[nextAdd],
+              leftLine: null,
+              rightLine: hunk.addedNums[nextAdd],
+            });
+          }
+          nextAdd++;
+        }
+        entries.push({
+          type: 'modified',
+          pair,
+          leftLine: hunk.removedNums[r],
+          rightLine: hunk.addedNums[pair.addIdx],
+        });
+        if (pair.addIdx >= nextAdd) nextAdd = pair.addIdx + 1;
+      } else {
+        entries.push({
+          type: 'removed',
+          value: hunk.removedLines[r],
+          leftLine: hunk.removedNums[r],
+          rightLine: null,
+        });
+      }
+    }
+
+    for (let a = 0; a < hunk.addedLines.length; a++) {
+      if (!pairedAdd.has(a) && a >= nextAdd) {
+        entries.push({
+          type: 'added',
+          value: hunk.addedLines[a],
+          leftLine: null,
+          rightLine: hunk.addedNums[a],
+        });
+      }
+    }
+    return entries;
+  }
+
+  function renderCharDiffTokens(tokens) {
+    let out = '';
+    for (let i = 0; i < tokens.length; i++) {
+      const item = tokens[i];
+      const cls = item.type === 'added' ? 'char-added' : item.type === 'removed' ? 'char-removed' : 'char-unchanged';
+      // Coalesce adjacent spans of the same class to reduce DOM node count
+      let run = item.value;
+      while (i + 1 < tokens.length && tokens[i + 1].type === item.type) {
+        run += tokens[++i].value;
+      }
+      out += `<span class="${cls}">${escapeHtml(run)}</span>`;
+    }
+    return out;
+  }
+
+  function renderInlineCharDiffTokens(tokens, side) {
+    let out = '';
+    for (let i = 0; i < tokens.length; i++) {
+      const item = tokens[i];
+      let cls = null;
+      if (item.type === 'added' && side === 'modified') cls = 'inline-added';
+      else if (item.type === 'removed' && side === 'original') cls = 'inline-removed';
+      else if (item.type === 'unchanged') cls = 'inline-text';
+      if (!cls) continue;
+
+      let run = item.value;
+      while (i + 1 < tokens.length && tokens[i + 1].type === item.type) {
+        run += tokens[++i].value;
+      }
+      out += `<span class="${cls}">${escapeHtml(run)}</span>`;
+    }
+    return out || '\u200b';
+  }
+
+  function renderCharDiff(str1, str2) {
+    return renderCharDiffTokens(charDiff(str1, str2));
+  }
+
+  // Expose pure diff engine for unit tests
+  window.DiffEngine = {
+    normalizeText,
+    splitGraphemes,
+    escapeHtml,
+    diffArrays,
+    charDiff,
+    findSimilarPairs,
+    groupHunks,
+    orderHunkEntries,
+    renderCharDiff,
+    renderCharDiffTokens,
+    renderInlineCharDiffTokens,
+  };
+
+  // ===== DOM Wiring =====
+  const text1 = document.getElementById('text1');
+  const text2 = document.getElementById('text2');
+  if (!text1 || !text2) return;
+
+  const text1Overlay = document.getElementById('text1-overlay');
+  const text2Overlay = document.getElementById('text2-overlay');
+  const text1Gutter = document.getElementById('text1-gutter');
+  const text2Gutter = document.getElementById('text2-gutter');
+  const diffOutput = document.getElementById('diff-output');
+  const addedCount = document.getElementById('added-count');
+  const removedCount = document.getElementById('removed-count');
+  const unchangedCount = document.getElementById('unchanged-count');
+  const charDiffToggle = document.getElementById('char-diff-toggle');
+  const lineNumbersToggle = document.getElementById('line-numbers-toggle');
+  const inlineDiffToggle = document.getElementById('inline-diff-toggle');
+  const fullscreenBtn = document.getElementById('fullscreen-btn');
+  const exitFullscreenBtn = document.getElementById('exit-fullscreen-btn');
+  const swapBtn = document.getElementById('swap-btn');
+  const swapBtnFs = document.getElementById('swap-btn-fs');
+  const lineNumbersToggleFs = document.getElementById('line-numbers-toggle-fs');
+  const charDiffToggleFs = document.getElementById('char-diff-toggle-fs');
+  const inlineDiffToggleFs = document.getElementById('inline-diff-toggle-fs');
+  const diffOnlyToggle = document.getElementById('diff-only-toggle');
+  const originalPanel = document.querySelector('[data-panel="original"]');
+  const modifiedPanel = document.querySelector('[data-panel="modified"]');
+
+  let isDiffOnlyMode = false;
+  let timeout = null;
+
+  function setDiffOnlyState(active) {
+    isDiffOnlyMode = active;
+    if (originalPanel) originalPanel.classList.toggle('hidden', active);
+    if (modifiedPanel) modifiedPanel.classList.toggle('hidden', active);
+    if (diffOnlyToggle) {
+      diffOnlyToggle.classList.toggle('active', active);
+      const lbl = diffOnlyToggle.querySelector('.toggle-label');
+      if (lbl) lbl.textContent = active ? 'Show All' : 'Diff Only';
+    }
+  }
+
+  function updateInlineMode() {
     document.body.classList.toggle('inline-diff-mode', inlineDiffToggle.checked);
     if (inlineDiffToggle.checked) {
-        document.querySelector('[data-panel="original"]').classList.remove('hidden');
-        document.querySelector('[data-panel="modified"]').classList.remove('hidden');
+      setDiffOnlyState(false);
     }
-}
+  }
 
-function updateLineNumbersMode() {
+  function updateLineNumbersMode() {
     document.body.classList.toggle('show-line-numbers', lineNumbersToggle.checked);
-}
+  }
 
-syncToggle(lineNumbersToggle, lineNumbersToggleFs, updateLineNumbersMode);
-syncToggle(inlineDiffToggle, inlineDiffToggleFs, updateInlineMode);
+  function syncToggle(a, b, callback) {
+    const handler = (src, tgt) => () => {
+      tgt.checked = src.checked;
+      callback?.();
+      clearTimeout(timeout);
+      computeDiff();
+    };
+    a?.addEventListener('change', handler(a, b));
+    b?.addEventListener('change', handler(b, a));
+  }
 
-// Char diff toggle with special handling
-[charDiffToggle, charDiffToggleFs].forEach((toggle, i) => {
-    const other = i === 0 ? charDiffToggleFs : charDiffToggle;
-    toggle.addEventListener('change', () => {
-        other.checked = toggle.checked;
-        if (toggle.checked && inlineDiffToggle.checked) { handleViewDiff(); return; }
-        clearTimeout(timeout);
-        computeDiff();
-    });
-});
+  syncToggle(lineNumbersToggle, lineNumbersToggleFs, updateLineNumbersMode);
+  syncToggle(inlineDiffToggle, inlineDiffToggleFs, updateInlineMode);
+  syncToggle(charDiffToggle, charDiffToggleFs);
 
-updateInlineMode();
-updateLineNumbersMode();
+  function swapTexts() {
+    clearTimeout(timeout);
+    [text1.value, text2.value] = [text2.value, text1.value];
+    computeDiff();
+  }
+  swapBtn?.addEventListener('click', swapTexts);
+  swapBtnFs?.addEventListener('click', swapTexts);
 
-// Sync textarea scroll with overlay and gutter
-function syncScroll(textarea, overlay, gutter) {
-    textarea.addEventListener('scroll', () => {
-        overlay.scrollTop = textarea.scrollTop;
-        overlay.scrollLeft = textarea.scrollLeft;
-        gutter.scrollTop = textarea.scrollTop;
-    });
-}
-syncScroll(text1, text1Overlay, text1Gutter);
-syncScroll(text2, text2Overlay, text2Gutter);
-
-// View Diff toggle
-function toggleDiffOnlyMode() {
-    isDiffOnlyMode = !isDiffOnlyMode;
-    const panels = [document.querySelector('[data-panel="original"]'), document.querySelector('[data-panel="modified"]')];
-
-    if (isDiffOnlyMode) {
-        inlineDiffToggle.checked = inlineDiffToggleFs.checked = false;
-        updateInlineMode();
-        panels.forEach(p => p.classList.add('hidden'));
-        diffOnlyToggle.classList.add('active');
-        diffOnlyToggle.querySelector('.toggle-label').textContent = 'Show All';
+  function toggleDiffOnlyMode() {
+    if (!isDiffOnlyMode) {
+      inlineDiffToggle.checked = false;
+      if (inlineDiffToggleFs) inlineDiffToggleFs.checked = false;
+      document.body.classList.remove('inline-diff-mode');
+      setDiffOnlyState(true);
     } else {
-        panels.forEach(p => p.classList.remove('hidden'));
-        diffOnlyToggle.classList.remove('active');
-        diffOnlyToggle.querySelector('.toggle-label').textContent = 'Diff Only';
+      setDiffOnlyState(false);
     }
     clearTimeout(timeout);
     computeDiff();
-}
+  }
+  diffOnlyToggle?.addEventListener('click', toggleDiffOnlyMode);
 
-function handleViewDiff() {
-    if (!isDiffOnlyMode) toggleDiffOnlyMode();
-    else { clearTimeout(timeout); computeDiff(); }
-}
-
-diffOnlyToggle.addEventListener('click', toggleDiffOnlyMode);
-
-// Fullscreen
-fullscreenBtn.addEventListener('click', () => document.body.classList.add('diff-fullscreen'));
-exitFullscreenBtn.addEventListener('click', () => document.body.classList.remove('diff-fullscreen'));
-document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && document.body.classList.contains('diff-fullscreen'))
-        document.body.classList.remove('diff-fullscreen');
-});
-
-// Longest Common Subsequence for arrays
-function lcs(a, b) {
-    const m = a.length, n = b.length;
-    const dp = Array(m + 1).fill(null).map(() => Array(n + 1).fill(0));
-
-    for (let i = 1; i <= m; i++)
-        for (let j = 1; j <= n; j++)
-            dp[i][j] = a[i-1] === b[j-1] ? dp[i-1][j-1] + 1 : Math.max(dp[i-1][j], dp[i][j-1]);
-
-    const diff = [];
-    let i = m, j = n;
-    while (i > 0 || j > 0) {
-        if (i > 0 && j > 0 && a[i-1] === b[j-1]) {
-            diff.unshift({ type: 'unchanged', value: a[--i] }); j--;
-        } else if (j > 0 && (i === 0 || dp[i][j-1] >= dp[i-1][j])) {
-            diff.unshift({ type: 'added', value: b[--j] });
-        } else {
-            diff.unshift({ type: 'removed', value: a[--i] });
-        }
-    }
-    return diff;
-}
-
-const charDiff = (s1, s2) => lcs(s1.split(''), s2.split(''));
-const escapeHtml = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-function renderCharDiff(str1, str2) {
-    return charDiff(str1, str2).map(item => {
-        const escaped = escapeHtml(item.value);
-        const cls = item.type === 'added' ? 'char-added' : item.type === 'removed' ? 'char-removed' : 'char-unchanged';
-        return `<span class="${cls}">${escaped}</span>`;
-    }).join('');
-}
-
-// Find similar line pairs for character diff
-function findSimilarPairs(removed, added) {
-    const pairs = [], usedAdded = new Set();
-
-    removed.forEach((remLine, remIdx) => {
-        let bestMatch = -1, bestScore = 0;
-        added.forEach((addLine, addIdx) => {
-            if (usedAdded.has(addIdx)) return;
-            const common = lcs(remLine.split(''), addLine.split('')).filter(d => d.type === 'unchanged').length;
-            const score = Math.max(remLine.length, addLine.length) > 0 ? common / Math.max(remLine.length, addLine.length) : 0;
-            if (score > bestScore && score > 0.3) { bestScore = score; bestMatch = addIdx; }
-        });
-        if (bestMatch !== -1) {
-            pairs.push({ removed: remLine, added: added[bestMatch], remIdx, addIdx: bestMatch });
-            usedAdded.add(bestMatch);
-        }
+  // Fullscreen
+  const syncGuttersAfterLayout = () => {
+    requestAnimationFrame(() => {
+      syncGutterHeights(text1, text1Overlay, text1Gutter);
+      syncGutterHeights(text2, text2Overlay, text2Gutter);
     });
-    return pairs;
-}
+  };
+  fullscreenBtn?.addEventListener('click', () => {
+    document.body.classList.add('diff-fullscreen');
+    syncGuttersAfterLayout();
+  });
+  exitFullscreenBtn?.addEventListener('click', () => {
+    document.body.classList.remove('diff-fullscreen');
+    syncGuttersAfterLayout();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.body.classList.contains('diff-fullscreen')) {
+      document.body.classList.remove('diff-fullscreen');
+      syncGuttersAfterLayout();
+    }
+  });
 
-function computeDiff() {
-    const lines1 = text1.value ? text1.value.split('\n') : [];
-    const lines2 = text2.value ? text2.value.split('\n') : [];
+  // Sync scroll between textarea, overlay, and gutter
+  function syncScrollPosition(textarea, overlay, gutter) {
+    overlay.scrollTop = textarea.scrollTop;
+    overlay.scrollLeft = textarea.scrollLeft;
+    if (gutter) gutter.scrollTop = textarea.scrollTop;
+  }
+
+  function bindScrollSync(textarea, overlay, gutter) {
+    textarea.addEventListener('scroll', () => syncScrollPosition(textarea, overlay, gutter), { passive: true });
+  }
+  bindScrollSync(text1, text1Overlay, text1Gutter);
+  bindScrollSync(text2, text2Overlay, text2Gutter);
+
+  // Measure each wrapped overlay line height so gutter numbers stay aligned on soft wraps
+  function syncGutterHeights(textarea, overlay, gutter) {
+    if (!inlineDiffToggle.checked || !lineNumbersToggle.checked || !gutter) return;
+    const lineEls = overlay.querySelectorAll('.overlay-line');
+    if (lineEls.length === 0) {
+      gutter.innerHTML = '<div>1</div>';
+      return;
+    }
+    let html = '';
+    for (let i = 0; i < lineEls.length; i++) {
+      const h = lineEls[i].getBoundingClientRect().height;
+      const style = h > 0 ? ` style="height:${h}px"` : '';
+      html += `<div${style}>${i + 1}</div>`;
+    }
+    // Add bottom padding if textarea has a horizontal scrollbar so gutter scrolls equally far
+    const extraBottom = Math.max(0, textarea.scrollHeight - overlay.scrollHeight);
+    if (extraBottom > 0) {
+      html += `<div style="height:${extraBottom}px"></div>`;
+    }
+    gutter.innerHTML = html;
+    syncScrollPosition(textarea, overlay, gutter);
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      if (inlineDiffToggle.checked && lineNumbersToggle.checked) {
+        syncGutterHeights(text1, text1Overlay, text1Gutter);
+        syncGutterHeights(text2, text2Overlay, text2Gutter);
+      }
+    });
+    ro.observe(text1Overlay);
+    ro.observe(text2Overlay);
+  }
+
+  function renderInlineOverlays(lines1, lines2, groups, hunkPairs, useCharDiff) {
+    const status1 = new Array(lines1.length).fill('unchanged');
+    const status2 = new Array(lines2.length).fill('unchanged');
+    const pairMap1 = new Map();
+    const pairMap2 = new Map();
+
+    groups.forEach((g, idx) => {
+      if (g.type !== 'hunk') return;
+      for (let r = 0; r < g.removedNums.length; r++) {
+        status1[g.removedNums[r] - 1] = 'removed';
+      }
+      for (let a = 0; a < g.addedNums.length; a++) {
+        status2[g.addedNums[a] - 1] = 'added';
+      }
+      if (useCharDiff) {
+        const pairs = hunkPairs.get(idx) || [];
+        pairs.forEach(pair => {
+          const rPos = g.removedNums[pair.remIdx] - 1;
+          const aPos = g.addedNums[pair.addIdx] - 1;
+          status1[rPos] = 'modified';
+          status2[aPos] = 'modified';
+          pairMap1.set(rPos, pair.charDiff);
+          pairMap2.set(aPos, pair.charDiff);
+        });
+      }
+    });
+
+    const renderSide = (lines, status, pairMap, side, placeholder) => {
+      if (lines.length === 0) {
+        return `<div class="overlay-line"><span class="inline-placeholder">${placeholder}</span></div>`;
+      }
+      const lineClass = side === 'original' ? 'inline-line-removed' : 'inline-line-added';
+      const targetStatus = side === 'original' ? 'removed' : 'added';
+      let out = '';
+      for (let idx = 0; idx < lines.length; idx++) {
+        const line = lines[idx];
+        const st = status[idx];
+        if (st === targetStatus) {
+          const content = line ? escapeHtml(line) : '\u200b';
+          out += `<div class="overlay-line ${lineClass}">${content}</div>`;
+        } else if (st === 'modified' && pairMap.has(idx)) {
+          out += `<div class="overlay-line ${lineClass}">${renderInlineCharDiffTokens(pairMap.get(idx), side)}</div>`;
+        } else {
+          const content = line ? escapeHtml(line) : '\u200b';
+          out += `<div class="overlay-line"><span class="inline-text">${content}</span></div>`;
+        }
+      }
+      return out;
+    };
+
+    text1Overlay.innerHTML = renderSide(lines1, status1, pairMap1, 'original', 'Paste original text here...');
+    text2Overlay.innerHTML = renderSide(lines2, status2, pairMap2, 'modified', 'Paste modified text here...');
+
+    syncGutterHeights(text1, text1Overlay, text1Gutter);
+    syncGutterHeights(text2, text2Overlay, text2Gutter);
+    syncScrollPosition(text1, text1Overlay, text1Gutter);
+    syncScrollPosition(text2, text2Overlay, text2Gutter);
+  }
+
+  function computeDiff() {
+    const val1 = normalizeText(text1.value);
+    const val2 = normalizeText(text2.value);
     const useCharDiff = charDiffToggle.checked;
     const showLineNumbers = lineNumbersToggle.checked;
     const useInlineDiff = inlineDiffToggle.checked;
 
-    if (!text1.value && !text2.value) {
-        diffOutput.innerHTML = '<div class="line line-unchanged">Paste text in both panels to see the diff...</div>';
-        text1Overlay.innerHTML = '<span class="inline-placeholder">Paste original text here...</span>';
-        text2Overlay.innerHTML = '<span class="inline-placeholder">Paste modified text here...</span>';
-        addedCount.textContent = '0';
-        removedCount.textContent = '0';
-        unchangedCount.textContent = '0';
-        return;
+    if (!val1 && !val2) {
+      diffOutput.innerHTML = '<div class="line line-unchanged">Paste text in the panels to see the diff...</div>';
+      text1Overlay.innerHTML = '<div class="overlay-line"><span class="inline-placeholder">Paste original text here...</span></div>';
+      text2Overlay.innerHTML = '<div class="overlay-line"><span class="inline-placeholder">Paste modified text here...</span></div>';
+      text1Gutter.innerHTML = '<div>1</div>';
+      text2Gutter.innerHTML = '<div>1</div>';
+      addedCount.textContent = '0';
+      removedCount.textContent = '0';
+      unchangedCount.textContent = '0';
+      return;
     }
 
-    const diff = lcs(lines1, lines2);
+    const lines1 = val1 ? val1.split('\n') : [];
+    const lines2 = val2 ? val2.split('\n') : [];
+    const lineDiff = diffArrays(lines1, lines2);
 
-    let added = 0, removed = 0, unchanged = 0;
-    let leftLine = 0, rightLine = 0;
-    let html = '';
+    let added = 0;
+    let removed = 0;
+    let unchanged = 0;
+    for (let i = 0; i < lineDiff.length; i++) {
+      const t = lineDiff[i].type;
+      if (t === 'added') added++;
+      else if (t === 'removed') removed++;
+      else unchanged++;
+    }
+    addedCount.textContent = String(added);
+    removedCount.textContent = String(removed);
+    unchangedCount.textContent = String(unchanged);
 
-    // Helper to format line number prefix
-    const linePrefix = (left, right, symbol) => {
-        if (!showLineNumbers) return symbol + ' ';
-        const l = left !== null ? String(left).padStart(4) : '    ';
-        const r = right !== null ? String(right).padStart(4) : '    ';
-        return `<span class="line-number">${l} ${r}</span> ${symbol} `;
-    };
-
+    const groups = groupHunks(lineDiff);
+    const hunkPairs = new Map();
     if (useCharDiff) {
-        // Group consecutive removed and added lines for pairing
-        let i = 0;
-        while (i < diff.length) {
-            if (diff[i].type === 'unchanged') {
-                leftLine++;
-                rightLine++;
-                const displayValue = escapeHtml(diff[i].value) || ' ';
-                html += `<div class="line line-unchanged">${linePrefix(leftLine, rightLine, ' ')}${displayValue}</div>`;
-                unchanged++;
-                i++;
-            } else {
-                // Collect consecutive removed and added
-                const removedLines = [];
-                const addedLines = [];
-                const removedIndices = [];
-                const addedIndices = [];
-
-                while (i < diff.length && diff[i].type === 'removed') {
-                    removedLines.push(diff[i].value);
-                    leftLine++;
-                    removedIndices.push(leftLine);
-                    i++;
-                }
-                while (i < diff.length && diff[i].type === 'added') {
-                    addedLines.push(diff[i].value);
-                    rightLine++;
-                    addedIndices.push(rightLine);
-                    i++;
-                }
-
-                // Find similar pairs for inline diff
-                const pairs = findSimilarPairs(removedLines, addedLines);
-                const pairedRemoved = new Set(pairs.map(p => p.remIdx));
-                const pairedAdded = new Set(pairs.map(p => p.addIdx));
-
-                // Render unpaired removed lines
-                removedLines.forEach((line, idx) => {
-                    if (!pairedRemoved.has(idx)) {
-                        const displayValue = escapeHtml(line) || ' ';
-                        html += `<div class="line line-removed">${linePrefix(removedIndices[idx], null, '-')}${displayValue}</div>`;
-                        removed++;
-                    }
-                });
-
-                // Render paired lines with character diff
-                pairs.forEach(pair => {
-                    const charDiffHtml = renderCharDiff(pair.removed, pair.added);
-                    html += `<div class="line line-modified">${linePrefix(removedIndices[pair.remIdx], addedIndices[pair.addIdx], '~')}${charDiffHtml || ' '}</div>`;
-                    removed++;
-                    added++;
-                });
-
-                // Render unpaired added lines
-                addedLines.forEach((line, idx) => {
-                    if (!pairedAdded.has(idx)) {
-                        const displayValue = escapeHtml(line) || ' ';
-                        html += `<div class="line line-added">${linePrefix(null, addedIndices[idx], '+')}${displayValue}</div>`;
-                        added++;
-                    }
-                });
-            }
+      groups.forEach((g, idx) => {
+        if (g.type === 'hunk') {
+          hunkPairs.set(idx, findSimilarPairs(g.removedLines, g.addedLines));
         }
-    } else {
-        // Simple line-level diff
-        diff.forEach(item => {
-            const displayValue = escapeHtml(item.value) || ' ';
-
-            if (item.type === 'added') {
-                rightLine++;
-                html += `<div class="line line-added">${linePrefix(null, rightLine, '+')}${displayValue}</div>`;
-                added++;
-            } else if (item.type === 'removed') {
-                leftLine++;
-                html += `<div class="line line-removed">${linePrefix(leftLine, null, '-')}${displayValue}</div>`;
-                removed++;
-            } else {
-                leftLine++;
-                rightLine++;
-                html += `<div class="line line-unchanged">${linePrefix(leftLine, rightLine, ' ')}${displayValue}</div>`;
-                unchanged++;
-            }
-        });
+      });
     }
 
-    diffOutput.innerHTML = html || '<div class="line line-unchanged">No differences found</div>';
-    addedCount.textContent = added;
-    removedCount.textContent = removed;
-    unchangedCount.textContent = unchanged;
-
-    // Render inline diff overlays
     if (useInlineDiff) {
-        renderInlineOverlays(lines1, lines2);
-    } else {
-        // Just show plain text in overlays when inline mode is off
-        text1Overlay.innerHTML = escapeHtml(text1.value) || '';
-        text2Overlay.innerHTML = escapeHtml(text2.value) || '';
-    }
-}
-
-// Render inline diff overlays
-function renderInlineOverlays(lines1, lines2) {
-    const lineDiff = lcs(lines1, lines2);
-    const status1 = new Array(lines1.length).fill('unchanged');
-    const status2 = new Array(lines2.length).fill('unchanged');
-    const pairMap1 = {}, pairMap2 = {};
-    let idx1 = 0, idx2 = 0, i = 0;
-
-    while (i < lineDiff.length) {
-        if (lineDiff[i].type === 'unchanged') { idx1++; idx2++; i++; continue; }
-
-        const removedLines = [], removedIdxs = [], addedLines = [], addedIdxs = [];
-        while (i < lineDiff.length && lineDiff[i].type === 'removed') {
-            removedLines.push(lineDiff[i].value);
-            status1[idx1] = 'removed';
-            removedIdxs.push(idx1++);
-            i++;
-        }
-        while (i < lineDiff.length && lineDiff[i].type === 'added') {
-            addedLines.push(lineDiff[i].value);
-            status2[idx2] = 'added';
-            addedIdxs.push(idx2++);
-            i++;
-        }
-
-        if (charDiffToggle.checked) {
-            findSimilarPairs(removedLines, addedLines).forEach(pair => {
-                const remIdx = removedIdxs[pair.remIdx], addIdx = addedIdxs[pair.addIdx];
-                status1[remIdx] = status2[addIdx] = 'modified';
-                pairMap1[remIdx] = pairMap2[addIdx] = { removed: pair.removed, added: pair.added };
-            });
-        }
+      renderInlineOverlays(lines1, lines2, groups, hunkPairs, useCharDiff);
+      return;
     }
 
-    const renderOverlay = (lines, status, pairMap, side, placeholder) => {
-        const lineClass = side === 'original' ? 'inline-line-removed' : 'inline-line-added';
-        return lines.map((line, idx) => {
-            if (status[idx] === (side === 'original' ? 'removed' : 'added'))
-                return `<span class="${lineClass}">${escapeHtml(line)}</span>`;
-            if (status[idx] === 'modified' && pairMap[idx])
-                return `<span class="${lineClass}">${renderInlineCharDiff(pairMap[idx].removed, pairMap[idx].added, side)}</span>`;
-            return `<span class="inline-text">${escapeHtml(line)}</span>`;
-        }).join('\n') || `<span class="inline-placeholder">${placeholder}</span>`;
+    // Build unified diff panel only when visible (not in inline mode)
+    const linePrefix = (left, right, symbol) => {
+      if (!showLineNumbers) return symbol + ' ';
+      const l = left !== null ? String(left).padStart(4) : '    ';
+      const r = right !== null ? String(right).padStart(4) : '    ';
+      return `<span class="line-number">${l} ${r}</span> ${symbol} `;
     };
 
-    text1Overlay.innerHTML = renderOverlay(lines1, status1, pairMap1, 'original', 'Paste original text here...');
-    text2Overlay.innerHTML = renderOverlay(lines2, status2, pairMap2, 'modified', 'Paste modified text here...');
+    let html = '';
+    groups.forEach((g, idx) => {
+      if (g.type === 'unchanged') {
+        const displayValue = escapeHtml(g.value) || ' ';
+        html += `<div class="line line-unchanged">${linePrefix(g.leftLine, g.rightLine, ' ')}${displayValue}</div>`;
+        return;
+      }
 
-    if (lineNumbersToggle.checked) {
-        const renderGutter = len => len > 0 ? Array.from({length: len}, (_, i) => `<div>${i + 1}</div>`).join('') : '<div>1</div>';
-        text1Gutter.innerHTML = renderGutter(lines1.length);
-        text2Gutter.innerHTML = renderGutter(lines2.length);
-    }
-
-    syncOverlayHeight(text1, text1Overlay);
-    syncOverlayHeight(text2, text2Overlay);
-    [text1Overlay, text2Overlay].forEach((o, i) => {
-        const t = i === 0 ? text1 : text2, g = i === 0 ? text1Gutter : text2Gutter;
-        o.scrollTop = t.scrollTop; o.scrollLeft = t.scrollLeft; g.scrollTop = t.scrollTop;
-    });
-}
-
-// Ensure overlay scroll height matches textarea
-function syncOverlayHeight(textarea, overlay) {
-    overlay.querySelector('.overlay-spacer')?.remove();
-    requestAnimationFrame(() => {
-        const diff = textarea.scrollHeight - overlay.scrollHeight;
-        if (diff > 0) {
-            const spacer = document.createElement('div');
-            spacer.className = 'overlay-spacer';
-            spacer.style.height = diff + 'px';
-            overlay.appendChild(spacer);
+      if (useCharDiff) {
+        const pairs = hunkPairs.get(idx) || [];
+        const ordered = orderHunkEntries(g, pairs);
+        ordered.forEach(entry => {
+          if (entry.type === 'removed') {
+            html += `<div class="line line-removed">${linePrefix(entry.leftLine, null, '-')}${escapeHtml(entry.value) || ' '}</div>`;
+          } else if (entry.type === 'modified') {
+            const charHtml = renderCharDiffTokens(entry.pair.charDiff);
+            html += `<div class="line line-modified">${linePrefix(entry.leftLine, entry.rightLine, '~')}${charHtml || ' '}</div>`;
+          } else {
+            html += `<div class="line line-added">${linePrefix(null, entry.rightLine, '+')}${escapeHtml(entry.value) || ' '}</div>`;
+          }
+        });
+      } else {
+        for (let r = 0; r < g.removedLines.length; r++) {
+          html += `<div class="line line-removed">${linePrefix(g.removedNums[r], null, '-')}${escapeHtml(g.removedLines[r]) || ' '}</div>`;
         }
+        for (let a = 0; a < g.addedLines.length; a++) {
+          html += `<div class="line line-added">${linePrefix(null, g.addedNums[a], '+')}${escapeHtml(g.addedLines[a]) || ' '}</div>`;
+        }
+      }
     });
-}
 
-// Render character-level diff for inline mode
-function renderInlineCharDiff(str1, str2, side) {
-    return charDiff(str1, str2).map(item => {
-        const escaped = escapeHtml(item.value);
-        if (item.type === 'added' && side === 'modified') return `<span class="inline-added">${escaped}</span>`;
-        if (item.type === 'removed' && side === 'original') return `<span class="inline-removed">${escaped}</span>`;
-        if (item.type === 'unchanged') return `<span class="inline-text">${escaped}</span>`;
-        return '';
-    }).join('');
-}
+    diffOutput.innerHTML = html;
+    text1Overlay.innerHTML = '';
+    text2Overlay.innerHTML = '';
+  }
 
-// Debounce for performance
-function debouncedDiff() {
+  function scheduleDiff() {
     clearTimeout(timeout);
-    timeout = setTimeout(computeDiff, 50);
-}
-
-// Immediately update overlay while typing
-function updateOverlayImmediate(textarea, overlay, gutter) {
-    if (!inlineDiffToggle.checked) return;
-    const lines = textarea.value.split('\n');
-    overlay.innerHTML = lines.map(line => `<span class="inline-text">${escapeHtml(line)}</span>`).join('\n') || '<span class="inline-placeholder">Paste text here...</span>';
-
-    if (lineNumbersToggle.checked && gutter) {
-        gutter.innerHTML = lines.map((_, i) => `<div>${i + 1}</div>`).join('') || '<div>1</div>';
+    const totalLines = (text1.value.match(/\n/g)?.length || 0) + (text2.value.match(/\n/g)?.length || 0) + 2;
+    if (totalLines <= IMMEDIATE_LINE_THRESHOLD) {
+      computeDiff();
+    } else {
+      timeout = setTimeout(computeDiff, 60);
     }
-    syncOverlayHeight(textarea, overlay);
-    overlay.scrollTop = textarea.scrollTop;
-    overlay.scrollLeft = textarea.scrollLeft;
-    if (gutter) gutter.scrollTop = textarea.scrollTop;
-}
+  }
 
-text1.addEventListener('input', () => { updateOverlayImmediate(text1, text1Overlay, text1Gutter); debouncedDiff(); });
-text2.addEventListener('input', () => { updateOverlayImmediate(text2, text2Overlay, text2Gutter); debouncedDiff(); });
+  text1.addEventListener('input', scheduleDiff);
+  text2.addEventListener('input', scheduleDiff);
 
+  // Initial render + bfcache/form restore support
+  updateInlineMode();
+  updateLineNumbersMode();
+  computeDiff();
+  window.addEventListener('pageshow', computeDiff);
+})();

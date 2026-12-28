@@ -1,19 +1,20 @@
-const CACHE_NAME = 'basujindal-v3';
-const STATIC_CACHE = 'static-v4';
+const CACHE_NAME = 'basujindal-v4';
+const STATIC_CACHE = 'static-v5';
 const CDN_CACHE = 'cdn-v1';
 const BLOG_CACHE = 'blog-v1';
 
 // Core static assets to pre-cache on install
 const PRECACHE_URLS = [
   '/css/main.css',
+  '/js/theme-init.js',
   '/js/config.js',
   '/js/components.js',
   '/js/main.js',
   '/js/post.js',
   '/js/blog-list.js',
+  '/images/icon-192.png',
 ];
 
-// Install - pre-cache core assets
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(STATIC_CACHE)
@@ -22,7 +23,6 @@ self.addEventListener('install', event => {
   );
 });
 
-// Activate - clean old caches
 self.addEventListener('activate', event => {
   const currentCaches = [CACHE_NAME, STATIC_CACHE, CDN_CACHE, BLOG_CACHE];
   event.waitUntil(
@@ -34,58 +34,59 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Fetch strategies
 self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Skip non-GET requests
   if (request.method !== 'GET') return;
-
-  // Skip API calls
   if (url.hostname === 'server.basujindal.me') return;
 
-  // CDN resources (jsdelivr, unpkg) - cache-first
-  if (url.hostname.includes('jsdelivr.net') || url.hostname.includes('unpkg.com') ||
-      url.hostname.includes('cdnjs.cloudflare.com')) {
-    event.respondWith(cacheFirst(request, CDN_CACHE));
+  // Pinned CDN resources - cache-first
+  if (url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'unpkg.com' ||
+      url.hostname === 'cdnjs.cloudflare.com') {
+    event.respondWith(cacheFirst(request, CDN_CACHE, event));
     return;
   }
+
+  // Only cache same-origin assets below so third-party images/tiles/scripts never bloat cache
+  if (url.origin !== self.location.origin) return;
 
   // Blog markdown files - stale-while-revalidate
-  if (url.pathname.match(/\/(blog-posts|drafts)\/.*\.md$/)) {
-    event.respondWith(staleWhileRevalidate(request, BLOG_CACHE));
+  if (/\/(blog-posts|drafts)\/.*\.md$/.test(url.pathname)) {
+    event.respondWith(staleWhileRevalidate(request, BLOG_CACHE, event));
     return;
   }
 
-  // Static assets (CSS, JS, images, WebP) - stale-while-revalidate
-  if (url.pathname.match(/\.(css|js|png|jpg|jpeg|webp|gif|svg|ico|woff2?)$/)) {
-    event.respondWith(staleWhileRevalidate(request, STATIC_CACHE));
+  // Same-origin static assets (CSS, JS, images, audio, fonts) - stale-while-revalidate
+  if (/\.(css|js|png|jpg|jpeg|webp|gif|svg|ico|woff2?|mp3)$/.test(url.pathname)) {
+    event.respondWith(staleWhileRevalidate(request, STATIC_CACHE, event));
     return;
   }
 
-  // HTML pages - network-first with cache fallback
+  // Same-origin HTML pages - network-first with cache fallback
   if (request.headers.get('accept')?.includes('text/html')) {
-    event.respondWith(networkFirst(request, CACHE_NAME));
+    event.respondWith(networkFirst(request, CACHE_NAME, event));
     return;
   }
 });
 
-// Cache-first: serve from cache, fall back to network
-async function cacheFirst(request, cacheName) {
-  const cached = await caches.match(request);
+async function cacheFirst(request, cacheName, event) {
+  const cache = await caches.open(cacheName);
+  const cached = await cache.match(request);
   if (cached) return cached;
 
-  const response = await fetch(request);
-  if (response.ok) {
-    const cache = await caches.open(cacheName);
-    cache.put(request, response.clone());
+  try {
+    const response = await fetch(request);
+    if (response.ok) {
+      event.waitUntil(cache.put(request, response.clone()));
+    }
+    return response;
+  } catch {
+    return new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
   }
-  return response;
 }
 
-// Stale-while-revalidate: serve cached, update in background
-async function staleWhileRevalidate(request, cacheName) {
+async function staleWhileRevalidate(request, cacheName, event) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
 
@@ -94,27 +95,30 @@ async function staleWhileRevalidate(request, cacheName) {
       cache.put(request, response.clone());
     }
     return response;
-  }).catch(() => cached);
+  }).catch(() => cached || new Response('Offline', { status: 503, statusText: 'Service Unavailable' }));
 
-  return cached || fetchPromise;
+  if (cached) {
+    event.waitUntil(fetchPromise);
+    return cached;
+  }
+  return fetchPromise;
 }
 
-// Network-first: try network, fall back to cache
-async function networkFirst(request, cacheName) {
+async function networkFirst(request, cacheName, event) {
+  const cache = await caches.open(cacheName);
   try {
     const response = await fetch(request);
     if (response.ok) {
-      const cache = await caches.open(cacheName);
-      cache.put(request, response.clone());
+      event.waitUntil(cache.put(request, response.clone()));
     }
     return response;
   } catch {
-    const cached = await caches.match(request);
+    const cached = await cache.match(request);
     return cached || new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
   }
 }
 
-// ===== Web Push: Hacker News top-post notifications =====
+// ===== Web Push: Thoughts owner notifications + Hacker News alerts =====
 
 self.addEventListener('push', event => {
   let data = {};
@@ -124,22 +128,27 @@ self.addEventListener('push', event => {
     data = { body: event.data && event.data.text() };
   }
 
-  const title = data.title || 'Hacker News';
+  const isThoughts = data.type === 'thoughts';
+  const title = data.title || (isThoughts ? 'New activity on basujindal.me' : 'Hacker News');
   const options = {
     body: data.body || '',
-    icon: '/images/basujindal.jpg',
-    badge: '/images/basujindal.jpg',
-    tag: data.tag || 'hn-notification',
+    icon: '/images/icon-192.png',
+    badge: '/images/icon-192.png',
+    tag: data.tag || (isThoughts ? 'thoughts-notification' : 'hn-notification'),
     renotify: true,
     data: {
-      url: data.url || data.hn_url || 'https://news.ycombinator.com/',
-      hn_url: data.hn_url || 'https://news.ycombinator.com/'
+      type: data.type || 'hn',
+      url: data.url || (isThoughts ? '/thoughts/' : (data.hn_url || 'https://news.ycombinator.com/')),
+      hn_url: data.hn_url || 'https://news.ycombinator.com/',
     },
-    actions: [
-      { action: 'open', title: 'Read article' },
-      { action: 'comments', title: 'HN comments' }
-    ]
   };
+
+  if (!isThoughts) {
+    options.actions = [
+      { action: 'open', title: 'Read article' },
+      { action: 'comments', title: 'HN comments' },
+    ];
+  }
 
   event.waitUntil(self.registration.showNotification(title, options));
 });
@@ -147,14 +156,19 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   const d = event.notification.data || {};
-  const target = event.action === 'comments' ? (d.hn_url || d.url) : d.url;
+  const isThoughts = d.type === 'thoughts';
+  const fallback = isThoughts ? '/thoughts/' : 'https://news.ycombinator.com/';
+  const target = (!isThoughts && event.action === 'comments')
+    ? (d.hn_url || d.url || fallback)
+    : (d.url || fallback);
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windowClients => {
+      const targetUrl = new URL(target, self.location.origin).href;
       for (const client of windowClients) {
-        if (client.url === target && 'focus' in client) return client.focus();
+        if (client.url === targetUrl && 'focus' in client) return client.focus();
       }
-      if (clients.openWindow) return clients.openWindow(target || 'https://news.ycombinator.com/');
+      if (clients.openWindow) return clients.openWindow(targetUrl);
     })
   );
 });

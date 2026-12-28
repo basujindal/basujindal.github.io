@@ -93,12 +93,159 @@
       version: 1,
     };
   }
-  function saveProgress() {
+  let cloudSyncTimer = null;
+  let cloudSyncDirty = false;
+
+  function progressApiUrl() {
+    const base = (window.InteractionsCommon && window.InteractionsCommon.API_BASE)
+      || (window.APP_CONFIG && window.APP_CONFIG.API_BASE)
+      || 'https://server.basujindal.me/api';
+    return `${base}/japanese/progress`;
+  }
+
+  function isCloudLoggedIn() {
+    return !!(window.InteractionsCommon && window.InteractionsCommon.isLoggedIn());
+  }
+
+  function parseDayKeyValue(dk) {
+    if (!dk || typeof dk !== 'string') return 0;
+    const parts = dk.split('-').map(n => parseInt(n, 10));
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return 0;
+    return parts[0] * 10000 + parts[1] * 100 + parts[2];
+  }
+
+  function mergeProgress(localRaw, remoteRaw) {
+    const a = Object.assign(defaultProgress(), localRaw || {});
+    const b = Object.assign(defaultProgress(), remoteRaw || {});
+    const mergedCards = {};
+    const cardKeys = new Set([...Object.keys(a.cards || {}), ...Object.keys(b.cards || {})]);
+    cardKeys.forEach(ch => {
+      const ca = (a.cards && a.cards[ch]) || { lvl: 0, seen: 0, correct: 0, lastSeen: 0, due: 0 };
+      const cb = (b.cards && b.cards[ch]) || { lvl: 0, seen: 0, correct: 0, lastSeen: 0, due: 0 };
+      const newer = (ca.lastSeen || 0) >= (cb.lastSeen || 0) ? ca : cb;
+      mergedCards[ch] = {
+        lvl: Math.max(ca.lvl || 0, cb.lvl || 0),
+        seen: Math.max(ca.seen || 0, cb.seen || 0),
+        correct: Math.max(ca.correct || 0, cb.correct || 0),
+        lastSeen: Math.max(ca.lastSeen || 0, cb.lastSeen || 0),
+        due: newer.due || Math.max(ca.due || 0, cb.due || 0),
+      };
+    });
+
+    const aDay = parseDayKeyValue(a.lastStudyDay);
+    const bDay = parseDayKeyValue(b.lastStudyDay);
+    let lastStudyDay = a.lastStudyDay;
+    let streak = a.streak || 0;
+    if (bDay > aDay) {
+      lastStudyDay = b.lastStudyDay;
+      streak = b.streak || 0;
+    } else if (aDay === bDay) {
+      streak = Math.max(a.streak || 0, b.streak || 0);
+    }
+
+    const aRev = parseDayKeyValue(a.reviewedDay);
+    const bRev = parseDayKeyValue(b.reviewedDay);
+    let reviewedDay = a.reviewedDay;
+    let reviewedToday = a.reviewedToday || 0;
+    if (bRev > aRev) {
+      reviewedDay = b.reviewedDay;
+      reviewedToday = b.reviewedToday || 0;
+    } else if (aRev === bRev) {
+      reviewedToday = Math.max(a.reviewedToday || 0, b.reviewedToday || 0);
+    }
+
+    return {
+      cards: mergedCards,
+      streak,
+      lastStudyDay,
+      xp: Math.max(a.xp || 0, b.xp || 0),
+      totalCorrect: Math.max(a.totalCorrect || 0, b.totalCorrect || 0),
+      totalSeen: Math.max(a.totalSeen || 0, b.totalSeen || 0),
+      reviewedToday,
+      reviewedDay,
+      wordsSeen: Object.assign({}, b.wordsSeen || {}, a.wordsSeen || {}),
+      version: 1,
+    };
+  }
+
+  function hasAnyProgress(p) {
+    if (!p) return false;
+    return (p.totalSeen || 0) > 0 || (p.xp || 0) > 0 ||
+      Object.keys(p.cards || {}).length > 0 || Object.keys(p.wordsSeen || {}).length > 0;
+  }
+
+  function pushProgressToServer(useKeepalive = false) {
+    if (!isCloudLoggedIn()) return Promise.resolve();
+    cloudSyncDirty = false;
+    if (cloudSyncTimer) { clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
+    return fetch(progressApiUrl(), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      keepalive: useKeepalive,
+      body: JSON.stringify({ progress: state.progress }),
+    }).catch(() => {});
+  }
+
+  function scheduleCloudSync() {
+    if (!isCloudLoggedIn()) return;
+    cloudSyncDirty = true;
+    if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = setTimeout(() => pushProgressToServer(false), 1200);
+  }
+
+  async function syncProgressFromServer() {
+    if (!isCloudLoggedIn()) return;
+    try {
+      const resp = await fetch(progressApiUrl(), { credentials: 'include' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const remote = data && data.progress;
+      if (remote && typeof remote === 'object') {
+        const merged = mergeProgress(state.progress, remote);
+        state.progress = merged;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress)); } catch {}
+        refreshStats();
+        renderChart();
+        refreshWordsCounter();
+        updateStudyProgress();
+        if (JSON.stringify(merged) !== JSON.stringify(mergeProgress(remote, remote))) {
+          pushProgressToServer(false);
+        }
+      } else if (hasAnyProgress(state.progress)) {
+        pushProgressToServer(false);
+      }
+    } catch {}
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && cloudSyncDirty) pushProgressToServer(true);
+  });
+  window.addEventListener('pagehide', () => {
+    if (cloudSyncDirty) pushProgressToServer(true);
+  });
+
+  function saveProgress(skipCloud = false) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress)); } catch (e) {}
+    if (!skipCloud) scheduleCloudSync();
   }
   function dayKey() {
     const d = new Date();
     return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+  }
+  function touchStreakAndDailyCount() {
+    const dk = dayKey();
+    if (state.progress.lastStudyDay !== dk) {
+      const yest = new Date(); yest.setDate(yest.getDate()-1);
+      const yk = `${yest.getFullYear()}-${yest.getMonth()+1}-${yest.getDate()}`;
+      state.progress.streak = state.progress.lastStudyDay === yk ? state.progress.streak + 1 : 1;
+      state.progress.lastStudyDay = dk;
+    }
+    if (state.progress.reviewedDay !== dk) {
+      state.progress.reviewedDay = dk;
+      state.progress.reviewedToday = 0;
+    }
+    state.progress.reviewedToday++;
   }
   function getCard(char) {
     if (!state.progress.cards[char]) {
@@ -114,7 +261,7 @@
       c.correct++;
       state.progress.totalCorrect++;
       state.progress.xp += (quality === 'easy' ? 15 : quality === 'good' ? 10 : 5);
-      const inc = quality === 'easy' ? 2 : quality === 'good' ? 1 : 1;
+      const inc = quality === 'easy' ? 2 : quality === 'good' ? 1 : 0;
       c.lvl = Math.min(5, c.lvl + inc);
     } else {
       c.lvl = Math.max(0, c.lvl - 1);
@@ -123,23 +270,22 @@
     const intervals = [60_000, 6*60_000, 10*60_000, 60*60_000, 12*3600_000, 4*24*3600_000, 14*24*3600_000];
     c.due = Date.now() + (intervals[c.lvl] || intervals[intervals.length-1]);
 
-    // Streak
-    const dk = dayKey();
-    if (state.progress.lastStudyDay !== dk) {
-      const yest = new Date(); yest.setDate(yest.getDate()-1);
-      const yk = `${yest.getFullYear()}-${yest.getMonth()+1}-${yest.getDate()}`;
-      state.progress.streak = state.progress.lastStudyDay === yk ? state.progress.streak + 1 : 1;
-      state.progress.lastStudyDay = dk;
-    }
-    // Reviewed today
-    if (state.progress.reviewedDay !== dk) {
-      state.progress.reviewedDay = dk;
-      state.progress.reviewedToday = 0;
-    }
-    state.progress.reviewedToday++;
-
+    touchStreakAndDailyCount();
     saveProgress();
     refreshStats();
+  }
+  function recordWordAnswer(wordKana, correct) {
+    state.progress.totalSeen++;
+    if (correct) {
+      state.progress.totalCorrect++;
+      state.progress.xp += 10;
+    }
+    state.progress.wordsSeen[wordKana] = 1;
+    touchStreakAndDailyCount();
+    saveProgress();
+    refreshStats();
+    refreshWordsCounter();
+    if (correct) bumpStat('statXp');
   }
 
   // ========== Data accessors ==========
@@ -382,24 +528,85 @@
   const HAPTIC_GOOD = 18;
   const HAPTIC_BAD = [16, 60, 16];
 
-  // ========== Audio (Web Speech API) ==========
-  let speechReady = false;
-  function speak(text) {
+  // ========== Audio (Pre-generated kana MP3s + ranked Web Speech fallback) ==========
+  const KANA_TO_ROMAJI = {};
+  Object.values(D.sets).forEach(arr => arr.forEach(k => { KANA_TO_ROMAJI[k.c] = k.r; }));
+  const audioCache = new Map();
+  let activeAudio = null;
+  let cachedJpVoice = null;
+
+  const NOVELTY_VOICES = /\b(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox)\b/i;
+  const PREFERRED_JP_VOICES = ['kyoko (premium)', 'kyoko (enhanced)', 'otoya (enhanced)', 'o-ren', 'hattori', 'kyoko', 'otoya', 'google 日本語', 'nanami', 'keita', 'haruka'];
+
+  function pickJapaneseVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = speechSynthesis.getVoices() || [];
+    const jpVoices = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ja'));
+    if (!jpVoices.length) return null;
+
+    const score = (v) => {
+      const name = (v.name || '').toLowerCase();
+      if (NOVELTY_VOICES.test(name)) return -100;
+      for (let i = 0; i < PREFERRED_JP_VOICES.length; i++) {
+        if (name.includes(PREFERRED_JP_VOICES[i])) return 100 - i * 5;
+      }
+      return (v.lang === 'ja-JP' ? 20 : 10) + (v.localService ? 5 : 0);
+    };
+
+    jpVoices.sort((a, b) => score(b) - score(a));
+    return jpVoices[0];
+  }
+
+  if ('speechSynthesis' in window) {
+    cachedJpVoice = pickJapaneseVoice();
+    speechSynthesis.onvoiceschanged = () => { cachedJpVoice = pickJapaneseVoice(); };
+  }
+
+  function speakViaWebSpeech(text) {
     if (!('speechSynthesis' in window)) return;
     try {
-      window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'ja-JP';
-      u.rate = 0.85;
-      u.pitch = 1.05;
-      const voices = speechSynthesis.getVoices();
-      const jpVoice = voices.find(v => v.lang === 'ja-JP') || voices.find(v => v.lang.startsWith('ja'));
-      if (jpVoice) u.voice = jpVoice;
-      window.speechSynthesis.speak(u);
-    } catch (e) {}
+      u.rate = 0.92;
+      u.pitch = 1.0;
+      const voice = cachedJpVoice || pickJapaneseVoice();
+      if (voice) { cachedJpVoice = voice; u.voice = voice; }
+      const needsDelay = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+      window.speechSynthesis.cancel();
+      if (needsDelay) {
+        setTimeout(() => { try { window.speechSynthesis.speak(u); } catch {} }, 35);
+      } else {
+        window.speechSynthesis.speak(u);
+      }
+    } catch {}
   }
-  if ('speechSynthesis' in window) {
-    speechSynthesis.onvoiceschanged = () => { speechReady = true; };
+
+  function speak(text) {
+    if (!text) return;
+    const roma = KANA_TO_ROMAJI[text];
+    if (roma) {
+      try {
+        if (activeAudio) { activeAudio.pause(); activeAudio.currentTime = 0; }
+        let clip = audioCache.get(roma);
+        if (!clip) {
+          clip = new Audio(`audio/${roma}.mp3`);
+          clip.preload = 'auto';
+          audioCache.set(roma, clip);
+        } else {
+          clip.currentTime = 0;
+        }
+        activeAudio = clip;
+        const playPromise = clip.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => speakViaWebSpeech(text));
+        }
+        return;
+      } catch {
+        speakViaWebSpeech(text);
+        return;
+      }
+    }
+    speakViaWebSpeech(text);
   }
 
   // ========== Study (SRS) ==========
@@ -521,13 +728,18 @@
     if (!canvas) return null;
     const ctx = canvas.getContext('2d');
     const W = canvas.width, H = canvas.height;
-    const styles = getComputedStyle(document.documentElement);
-    const inkColor = (styles.getPropertyValue('--accent') || '').trim() || '#525252';
-    const guideColor = (styles.getPropertyValue('--text-secondary') || '').trim() || '#999';
+    function getColors() {
+      const styles = getComputedStyle(document.documentElement);
+      return {
+        ink: (styles.getPropertyValue('--accent') || '').trim() || '#525252',
+        guide: (styles.getPropertyValue('--text-secondary') || '').trim() || '#999',
+      };
+    }
 
     function clearAll(showGuide) {
+      const { guide } = getColors();
       ctx.clearRect(0, 0, W, H);
-      ctx.strokeStyle = guideColor;
+      ctx.strokeStyle = guide;
       ctx.globalAlpha = 0.18;
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 6]);
@@ -541,7 +753,7 @@
     }
     function drawFadedGlyph(char) {
       ctx.globalAlpha = 0.18;
-      ctx.fillStyle = guideColor;
+      ctx.fillStyle = getColors().guide;
       ctx.font = `${Math.floor(W * 0.78)}px "Hiragino Mincho ProN", "Yu Mincho", serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -566,7 +778,7 @@
     canvas.onpointermove = e => {
       if (!drawing) return;
       const p = pos(e);
-      ctx.strokeStyle = inkColor;
+      ctx.strokeStyle = getColors().ink;
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -772,6 +984,7 @@
       fb.className = 'jp-quiz-feedback good';
       $('wordQuizQuestion').classList.add('pulse');
       vibrate(HAPTIC_GOOD);
+      speak(q.w);
       window._wordCombo = (window._wordCombo || 0) + 1;
       if (window._wordCombo > 0 && window._wordCombo % 5 === 0) toast(`🎋 ${window._wordCombo}× combo!`);
     } else {
@@ -781,10 +994,7 @@
       vibrate(HAPTIC_BAD);
       window._wordCombo = 0;
     }
-    if (!state.progress.wordsSeen[q.w]) {
-      state.progress.wordsSeen[q.w] = 1;
-      saveProgress();
-    }
+    recordWordAnswer(q.w, correct);
     $('wordQuizNext').classList.remove('hidden');
     $('wordQuizNext').focus();
   }
@@ -954,8 +1164,12 @@
       userChip.classList.toggle('hidden', !loggedIn);
       if (loggedIn) {
         userName.textContent = user.name;
-        if (user.avatar) {
-          userAvatar.innerHTML = `<img src="${user.avatar}" alt="${user.name}">`;
+        userAvatar.textContent = '';
+        if (user.avatar && /^https?:\/\//i.test(user.avatar)) {
+          const img = document.createElement('img');
+          img.src = user.avatar;
+          img.alt = user.name || 'User';
+          userAvatar.appendChild(img);
         } else {
           userAvatar.textContent = IC.getInitials(user.name);
         }
@@ -966,17 +1180,26 @@
     const cb = IC.handleAuthCallback();
     if (cb && cb.success) {
       render(cb.user);
+      syncProgressFromServer();
     } else {
       const auth = IC.getAuthState();
-      render(IC.isLoggedIn() ? auth.user : null);
+      const loggedIn = IC.isLoggedIn();
+      render(loggedIn ? auth.user : null);
+      if (loggedIn) syncProgressFromServer();
     }
 
     loginBtn.addEventListener('click', () => {
       window.location.href = IC.getLoginUrl(window.location.href);
     });
-    logoutBtn.addEventListener('click', () => {
-      IC.clearAuthState();
+    logoutBtn.addEventListener('click', async () => {
+      if (cloudSyncDirty) {
+        await pushProgressToServer(false);
+      }
+      if (cloudSyncTimer) { clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
+      cloudSyncDirty = false;
+      await IC.clearAuthState();
       render(null);
+      window.location.reload();
     });
   }
 
@@ -1005,9 +1228,9 @@
     $('studySpeak').addEventListener('click', e => { e.stopPropagation(); speak(state.quizCard?.c || ''); });
 
     // Quiz mode toggle
-    document.querySelectorAll('.jp-mini-pill').forEach(p => {
+    document.querySelectorAll('[data-quiz]').forEach(p => {
       p.addEventListener('click', () => {
-        document.querySelectorAll('.jp-mini-pill').forEach(x => x.classList.remove('active'));
+        document.querySelectorAll('[data-quiz]').forEach(x => x.classList.remove('active'));
         p.classList.add('active');
         state.quizMode = p.dataset.quiz;
         nextQuiz();
@@ -1065,12 +1288,19 @@
     $('factNext').addEventListener('click', () => { state.factIdx++; showFact(); });
 
     // Tools
-    $('resetProgress').addEventListener('click', () => {
+    $('resetProgress').addEventListener('click', async () => {
       if (confirm('Reset all progress and streak? This cannot be undone.')) {
+        if (cloudSyncTimer) { clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
+        cloudSyncDirty = false;
         state.progress = defaultProgress();
-        saveProgress();
+        saveProgress(true);
         refreshStats();
         renderChart();
+        refreshWordsCounter();
+        updateStudyProgress();
+        if (isCloudLoggedIn()) {
+          fetch(progressApiUrl(), { method: 'DELETE', credentials: 'include' }).catch(() => {});
+        }
         toast('Progress reset.');
       }
     });

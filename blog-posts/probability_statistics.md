@@ -87,9 +87,7 @@ Central Limit theorem can also be thought of repeated convolution of the distrib
 
 Lets the the example of a Galton Board. Each row of pegs is like a binary distribution that can take value +1 and -1 with equal probability. The sum of the values of the pegs in a column is the random variable. Here k is the number of rows, and as we increase the the number of balls, the distribution of the sum of the values approaches a normal distribution.
 
-<!-- ![image](../../images/galton.png) -->
-
-{{< figure src="../../images/galton.png" width="300" alt="galton board" class="center" >}}
+<img src="../../images/galton.png" alt="Galton board demonstrating convergence to a normal distribution" style="max-width: 300px; display: block; margin: 0 auto;">
 
 Sum of random varables is equivalent to convolution opertation and convolution operation increases the entropy of the distribution. So as we increase the number of random variables, the entropy of the distribution increases and since the distribution with maximum entropy with fixes mean and variance is normal, we approach the normal distribution.
 

@@ -33,8 +33,8 @@
     blogSlug = params.get('p');
     const section = params.get('section') || 'blogs';
 
-    // Only initialize for blog posts
-    if (!blogSlug || section !== 'blogs') return;
+    // Only initialize for valid blog post slugs
+    if (!blogSlug || section !== 'blogs' || !/^[A-Za-z0-9._/-]{1,200}$/.test(blogSlug) || blogSlug.includes('..')) return;
 
     // Check for existing auth
     const authState = getAuthState();
@@ -173,8 +173,8 @@
     }
   }
 
-  function logout() {
-    clearAuthState();
+  async function logout() {
+    await clearAuthState();
     authToken = null;
     isOwner = false;
     currentUser = null;

@@ -6,15 +6,15 @@
   const moonIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
   const getTheme = () => localStorage.getItem('theme') || (prefersDark.matches ? 'dark' : 'light');
-  const setTheme = theme => {
+  const applyTheme = (theme, persist) => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('theme', theme);
+    if (persist) localStorage.setItem('theme', theme);
     if (toggle) toggle.innerHTML = theme === 'dark' ? sunIcon : moonIcon;
   };
 
-  setTheme(getTheme());
-  toggle?.addEventListener('click', () => setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
-  prefersDark.addEventListener('change', e => { if (!localStorage.getItem('theme')) setTheme(e.matches ? 'dark' : 'light'); });
+  applyTheme(getTheme(), false);
+  toggle?.addEventListener('click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true));
+  prefersDark.addEventListener('change', e => { if (!localStorage.getItem('theme')) applyTheme(e.matches ? 'dark' : 'light', false); });
 })();
 
 // Visit tracking
@@ -29,7 +29,7 @@
   if (sessionStorage.getItem(sessionKey)) return;
 
   // Don't track stats page visits
-  if (page.includes('stats.html')) return;
+  if (window.location.pathname === '/stats' || window.location.pathname.startsWith('/stats/')) return;
 
   // Don't track owner's visits
   if (localStorage.getItem('thoughts_is_owner') === 'true') return;

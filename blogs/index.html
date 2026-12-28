@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Blogs - Basu Jindal</title>
   <meta name="description" content="Blog posts on AI, ML, and more by Basu Jindal">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" href="/images/icon-192.png">
+  <link rel="apple-touch-icon" href="/images/icon-192.png">
   <link rel="stylesheet" href="../css/main.css">
 </head>
 <body>
@@ -27,17 +30,17 @@
   <script>
     window.BLOG_LIST_CONFIG = {
       items: [
-        { slug: 'diffusion', description: 'Understanding diffusion models' },
-        { slug: 'generative_models', description: 'Overview of image generative models.' },
-        { slug: 'parameter_estimation', description: 'Notes on parameter estimation techniques.' },
-        { slug: 'probability_statistics', description: 'Foundations of probability and statistics.' },
-        { slug: 'quantization_injection', description: 'Hiding dual behavior in LLMs via quantization.' },
+        { slug: 'probability_statistics', title: 'Probability & Statistics for Machine Learning', date: '2024-10-05', description: 'Foundations of probability and statistics.' },
         {
           url: 'https://kndrej.substack.com/p/breaking-into-ml-as-a-new-grad',
           title: 'Breaking into ML as a New Grad',
           date: '2024-08-14',
           description: 'Tips for cracking ML interviews as a new grad.'
         },
+        { slug: 'parameter_estimation', title: 'Parameter Estimation', date: '2024-07-02', description: 'Notes on parameter estimation techniques.' },
+        { slug: 'quantization_injection', title: 'Dual Behavior Injection in LLMs via Quantization', date: '2024-05-15', description: 'Hiding dual behavior in LLMs via quantization.' },
+        { slug: 'diffusion', title: 'Diffusion Models', date: '2024-02-27', description: 'Understanding diffusion models' },
+        { slug: 'generative_models', title: 'Image Generative Models', date: '2023-12-26', description: 'Overview of image generative models.' },
       ],
       folder: 'blog-posts',
       section: 'blogs',

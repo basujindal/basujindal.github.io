@@ -4,24 +4,39 @@
   const API_BASE = InteractionsCommon.API_BASE;
   const STATS_API = `${API_BASE}/stats`;
 
-  // DOM Elements
   const authRequired = document.getElementById('auth-required');
   const statsDashboard = document.getElementById('stats-dashboard');
   const statsLoading = document.getElementById('stats-loading');
   const statsContent = document.getElementById('stats-content');
   const loginBtn = document.getElementById('github-login-btn');
-  const logoutContainer = document.getElementById('logout-container');
-  const logoutBtn = document.getElementById('logout-btn');
 
-  // Initialize
+  let cachedData = null;
+
   function init() {
     const authResult = InteractionsCommon.handleAuthCallback(cleanUrl);
     if (authResult && !authResult.success) {
       showToast(authResult.error, 'error');
     }
+    bindCollapsibles();
     checkAuth();
-    loginBtn.addEventListener('click', handleLogin);
-    logoutBtn.addEventListener('click', handleLogout);
+    loginBtn?.addEventListener('click', handleLogin);
+  }
+
+  function bindCollapsibles() {
+    const pairs = [
+      ['visitor-details-toggle', 'visitor-details-content'],
+      ['visits-by-page-toggle', 'visits-by-page-content'],
+    ];
+    pairs.forEach(([toggleId, contentId]) => {
+      const toggle = document.getElementById(toggleId);
+      const content = document.getElementById(contentId);
+      if (toggle && content) {
+        toggle.addEventListener('click', () => {
+          toggle.classList.toggle('collapsed');
+          content.classList.toggle('collapsed');
+        });
+      }
+    });
   }
 
   function cleanUrl() {
@@ -38,7 +53,6 @@
     if (InteractionsCommon.isLoggedIn() && auth.isOwner) {
       authRequired.classList.add('hidden');
       statsDashboard.classList.remove('hidden');
-      logoutContainer.classList.remove('hidden');
       loadStats();
     } else if (InteractionsCommon.isLoggedIn() && !auth.isOwner) {
       showToast('Only the site owner can access this page.', 'error');
@@ -55,19 +69,11 @@
     window.location.href = InteractionsCommon.getLoginUrl(returnUrl);
   }
 
-  function handleLogout() {
-    InteractionsCommon.clearAuthState();
-    authRequired.classList.remove('hidden');
-    statsDashboard.classList.add('hidden');
-    logoutContainer.classList.add('hidden');
-  }
-
   async function loadStats() {
     try {
-      const response = await fetch(STATS_API, {
-        credentials: 'include'
-      });
+      const response = await fetch(STATS_API, { credentials: 'include' });
       if (!response.ok) {
+        statsLoading.classList.add('hidden');
         if (response.status === 401 || response.status === 403) {
           showToast('Access denied. Owner authentication required.', 'error');
           return;
@@ -75,23 +81,25 @@
         throw new Error('Failed to fetch stats');
       }
       const data = await response.json();
+      cachedData = data;
       renderStats(data);
       statsLoading.classList.add('hidden');
       statsContent.classList.remove('hidden');
     } catch (error) {
       console.error('Error loading stats:', error);
+      statsLoading.classList.add('hidden');
       showToast('Failed to load stats. Please try again.', 'error');
     }
   }
 
   function renderStats(data) {
-    const visitsByType = calculateVisitsByType(data.visit_locations);
+    const visitsByType = data.visits_by_type || calculateVisitsByType(data.visit_locations);
 
-    document.getElementById('stat-total-visits').textContent = formatNumber(visitsByType.total);
-    document.getElementById('stat-blog-visits').textContent = formatNumber(visitsByType.blogs);
-    document.getElementById('stat-thoughts-visits').textContent = formatNumber(visitsByType.thoughts);
-    document.getElementById('stat-diffchecker-visits').textContent = formatNumber(visitsByType.diffchecker);
-    document.getElementById('stat-other-visits').textContent = formatNumber(visitsByType.other);
+    document.getElementById('stat-total-visits').textContent = formatNumber(visitsByType.total || 0);
+    document.getElementById('stat-blog-visits').textContent = formatNumber(visitsByType.blogs || 0);
+    document.getElementById('stat-thoughts-visits').textContent = formatNumber(visitsByType.thoughts || 0);
+    document.getElementById('stat-diffchecker-visits').textContent = formatNumber(visitsByType.diffchecker || 0);
+    document.getElementById('stat-other-visits').textContent = formatNumber(visitsByType.other || 0);
 
     renderVisitorDetails(data.visit_locations);
     StatsCharts.renderVisitsChart(data.visits_by_day);
@@ -118,14 +126,6 @@
 
   function renderVisitsByPage(visitsByPage) {
     const tbody = document.querySelector('#visits-by-page-table tbody');
-    const toggle = document.getElementById('visits-by-page-toggle');
-    const content = document.getElementById('visits-by-page-content');
-
-    toggle.addEventListener('click', () => {
-      toggle.classList.toggle('collapsed');
-      content.classList.toggle('collapsed');
-    });
-
     if (!visitsByPage || visitsByPage.length === 0) {
       tbody.innerHTML = '<tr><td colspan="2" style="text-align: center; color: var(--text-secondary);">No page data yet</td></tr>';
       return;
@@ -146,7 +146,7 @@
 
     tbody.innerHTML = blogStats.map(blog => `
       <tr>
-        <td class="blog-slug"><a href="/post/?section=blogs&p=${encodeURIComponent(blog.slug)}" target="_blank">${escapeHtml(blog.slug)}</a></td>
+        <td class="blog-slug"><a href="/post/?section=blogs&p=${encodeURIComponent(blog.slug)}" target="_blank" rel="noopener noreferrer">${escapeHtml(blog.slug)}</a></td>
         <td><span class="stat-number likes-col"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>${blog.likes}</span></td>
         <td><span class="stat-number comments-col"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>${blog.comment_count}</span></td>
       </tr>
@@ -155,14 +155,6 @@
 
   function renderVisitorDetails(locations) {
     const tbody = document.querySelector('#visitor-table tbody');
-    const toggle = document.getElementById('visitor-details-toggle');
-    const content = document.getElementById('visitor-details-content');
-
-    toggle.addEventListener('click', () => {
-      toggle.classList.toggle('collapsed');
-      content.classList.toggle('collapsed');
-    });
-
     if (!locations || locations.length === 0) {
       tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-secondary);">No visitor data yet</td></tr>';
       return;
@@ -217,16 +209,13 @@
     setTimeout(() => { toast.remove(); }, 5000);
   }
 
-  // Listen for theme changes to update chart
+  // Re-render only the chart using cached data when theme toggles (no refetch, no duplicate listeners)
   const observer = new MutationObserver((mutations) => {
-    mutations.forEach((mutation) => {
-      if (mutation.attributeName === 'data-theme') {
-        const auth = InteractionsCommon.getAuthState();
-        if (InteractionsCommon.isLoggedIn() && auth.isOwner) {
-          loadStats();
-        }
+    for (const mutation of mutations) {
+      if (mutation.attributeName === 'data-theme' && cachedData) {
+        StatsCharts.renderVisitsChart(cachedData.visits_by_day);
       }
-    });
+    }
   });
 
   observer.observe(document.documentElement, {
