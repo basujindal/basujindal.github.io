@@ -15,8 +15,8 @@
       <a href="/blogs/">Blogs</a>
       <a href="/thoughts/">Thoughts</a>
       <a href="/diffchecker/">Diff Checker</a>
-      <a href="/splats/">Splats</a>
       <!-- Hidden for now — uncomment to restore
+      <a href="/splats/">Splats</a>
       <a href="/job_search/">Search Jobs</a>
       <a href="/photography/">Astro Photography</a>
       <a href="/notifications/">HN Alerts</a>
