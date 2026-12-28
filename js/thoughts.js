@@ -59,8 +59,10 @@
   let selectedImages = [];
   let currentPage = 1;
   let hasMore = false;
+  let isLoadingMore = false;
   let totalPosts = 0;
   let handledInitialHash = false;
+  let infiniteScrollObserver = null;
   const openCommentPostIds = new Set();
   const pendingPostLikes = new Set();
   const pendingCommentLikes = new Set();
@@ -133,13 +135,22 @@
     window.location.href = API.githubLogin;
   }
 
+  function disconnectInfiniteScroll() {
+    if (infiniteScrollObserver) {
+      infiniteScrollObserver.disconnect();
+      infiniteScrollObserver = null;
+    }
+  }
+
   function logout() {
+    disconnectInfiniteScroll();
     clearAuthState();
     authToken = null;
     isOwner = false;
     currentUser = null;
     currentPage = 1;
     hasMore = false;
+    isLoadingMore = false;
     posts = [];
     openCommentPostIds.clear();
     updateAuthUI();
@@ -228,13 +239,8 @@
         const showAllBtn = e.target.closest('.show-all-comments-btn');
         if (showAllBtn) { loadAllComments(showAllBtn.dataset.postId, showAllBtn); return; }
 
-        const loadMoreBtn = e.target.closest('#load-more-btn');
-        if (loadMoreBtn) {
-          currentPage++;
-          loadMoreBtn.textContent = 'Loading...';
-          loadMoreBtn.disabled = true;
-          loadPosts(true);
-        }
+        const retryBtn = e.target.closest('.feed-retry-btn');
+        if (retryBtn) { loadNextPage(); }
       });
 
       feed.addEventListener('keydown', (e) => {
@@ -319,26 +325,96 @@
     if (feed) feed.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 15v2m0 0v2m0-2h2m-2 0H10m2-6V7a4 4 0 10-8 0v4h8z"/><rect x="5" y="11" width="14" height="10" rx="2"/></svg><h3>Login to View Thoughts</h3><p>Sign in with GitHub to see posts, like, and comment.</p></div><div class="login-preview"><div class="login-preview-title">Preview of what you'll see</div><div class="preview-post"><div class="preview-avatar"></div><div class="preview-content"><div class="preview-line"></div><div class="preview-line"></div><div class="preview-line"></div></div></div></div>`;
   }
 
-  async function loadPosts(append = false) {
-    if (!append) showFeedLoading();
-    if (!authToken) { showLoginRequired(); return; }
+  function loadNextPage() {
+    if (!hasMore || isLoadingMore || !authToken) return;
+    currentPage++;
+    loadPosts(true);
+  }
 
+  function observeFeedSentinel() {
+    disconnectInfiniteScroll();
+    if (!hasMore) return;
+    const sentinel = document.getElementById('feed-sentinel');
+    if (!sentinel) return;
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      infiniteScrollObserver = new IntersectionObserver((entries) => {
+        if (entries.some(e => e.isIntersecting)) {
+          loadNextPage();
+        }
+      }, { rootMargin: '400px 0px' });
+      infiniteScrollObserver.observe(sentinel);
+    }
+  }
+
+  async function loadPosts(append = false) {
+    if (!append) {
+      disconnectInfiniteScroll();
+      currentPage = 1;
+      isLoadingMore = false;
+      showFeedLoading();
+    } else {
+      if (isLoadingMore) return;
+      isLoadingMore = true;
+      const sentinel = document.getElementById('feed-sentinel');
+      if (sentinel) sentinel.innerHTML = '<div class="spinner feed-sentinel-spinner"></div>';
+    }
+    if (!authToken) { isLoadingMore = false; showLoginRequired(); return; }
+
+    let appendFailed = false;
     try {
       const response = await fetch(API.getPosts(currentPage, 10), { credentials: 'include' });
       if (response.status === 401 || response.status === 403) { logout(); showLoginRequired(); return; }
       if (!response.ok) throw new Error('Failed to load posts');
       const data = await response.json();
-      posts = append ? posts.concat(data.posts) : data.posts;
-      hasMore = data.has_more;
+      const incoming = data.posts || [];
+      hasMore = !!data.has_more;
       totalPosts = data.total;
-      renderPosts();
+
+      if (append) {
+        const existingIds = new Set(posts.map(p => String(p.id)));
+        const fresh = incoming.filter(p => !existingIds.has(String(p.id)));
+        posts = posts.concat(fresh);
+
+        const sentinel = document.getElementById('feed-sentinel');
+        if (fresh.length > 0 && sentinel) {
+          sentinel.insertAdjacentHTML('beforebegin', fresh.map(post => renderPost(post)).join(''));
+          loadTwitterWidgets();
+        }
+        if (!hasMore) {
+          disconnectInfiniteScroll();
+          sentinel?.remove();
+        } else if (sentinel) {
+          sentinel.innerHTML = '';
+        }
+      } else {
+        posts = incoming;
+        renderPosts();
+      }
+
       if (!handledInitialHash && window.location.hash) {
         handledInitialHash = true;
         scrollToHashPost(window.location.hash);
       }
     } catch (error) {
       console.error('Error loading posts:', error);
-      showError('Failed to load posts. Please try again later.');
+      if (append) {
+        appendFailed = true;
+        disconnectInfiniteScroll();
+        currentPage = Math.max(1, currentPage - 1);
+        const sentinel = document.getElementById('feed-sentinel');
+        if (sentinel) {
+          sentinel.innerHTML = '<button type="button" class="feed-retry-btn">Could not load older posts — tap to retry</button>';
+        }
+      } else {
+        showError('Failed to load posts. Please try again later.');
+      }
+    } finally {
+      isLoadingMore = false;
+      if (append && hasMore && !appendFailed) {
+        // Re-observe sentinel so tall viewports keep auto-loading if sentinel is still in range
+        observeFeedSentinel();
+      }
     }
   }
 
@@ -427,16 +503,18 @@
 
   function renderPosts() {
     if (!feed) return;
+    disconnectInfiniteScroll();
     if (posts.length === 0) {
       feed.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg><h3>No thoughts yet</h3><p>Check back later for updates.</p></div>`;
       return;
     }
     let html = posts.map(post => renderPost(post)).join('');
     if (hasMore) {
-      html += `<div class="load-more-container"><button class="load-more-btn" type="button" id="load-more-btn">Load more</button></div>`;
+      html += `<div id="feed-sentinel" class="feed-sentinel" aria-live="polite"></div>`;
     }
     feed.innerHTML = html;
     loadTwitterWidgets();
+    observeFeedSentinel();
   }
 
   async function loadAllComments(postId, btn) {

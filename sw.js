@@ -1,5 +1,5 @@
 const CACHE_NAME = 'basujindal-v4';
-const STATIC_CACHE = 'static-v7';
+const STATIC_CACHE = 'static-v8';
 const CDN_CACHE = 'cdn-v1';
 const BLOG_CACHE = 'blog-v1';
 

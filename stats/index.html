@@ -51,6 +51,18 @@
 
         <!-- Stats Content -->
         <div id="stats-content" class="stats-content hidden">
+          <!-- Dashboard Tabs -->
+          <div class="stats-tabs" role="tablist" aria-label="Stats views">
+            <button type="button" class="stats-tab active" data-tab="overview" role="tab" aria-selected="true" aria-controls="stats-tab-overview">
+              Overview
+            </button>
+            <button type="button" class="stats-tab" data-tab="logins" role="tab" aria-selected="false" aria-controls="stats-tab-logins">
+              GitHub Logins &amp; Users
+              <span class="stats-tab-badge" id="tab-users-badge">0</span>
+            </button>
+          </div>
+
+          <div id="stats-tab-overview" class="stats-tab-panel" role="tabpanel">
           <!-- Overview Cards -->
           <section class="stats-section fade-in">
             <h2 class="section-title">Visits by Page Type</h2>
@@ -210,6 +222,75 @@
               </table>
             </div>
           </section>
+          </div>
+
+          <!-- GitHub Logins & Users Tab -->
+          <div id="stats-tab-logins" class="stats-tab-panel hidden" role="tabpanel">
+            <section class="stats-section fade-in">
+              <h2 class="section-title">GitHub Authentication Summary</h2>
+              <div class="stats-grid stats-grid-2">
+                <div class="stat-card accent-orange">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                      <circle cx="9" cy="7" r="4"/>
+                      <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-unique-users">-</span>
+                    <span class="stat-label">Unique GitHub Users</span>
+                  </div>
+                </div>
+                <div class="stat-card">
+                  <div class="stat-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+                      <polyline points="10 17 15 12 10 7"/>
+                      <line x1="15" y1="12" x2="3" y2="12"/>
+                    </svg>
+                  </div>
+                  <div class="stat-info">
+                    <span class="stat-value" id="stat-total-logins">-</span>
+                    <span class="stat-label">Total Logins</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="stats-section fade-in fade-in-delay-1">
+              <h2 class="section-title">GitHub Users</h2>
+              <div class="table-container">
+                <table class="stats-table" id="github-users-table">
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Logins</th>
+                      <th>First Seen</th>
+                      <th>Last Login</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="stats-section fade-in fade-in-delay-2">
+              <h2 class="section-title">Recent Logins</h2>
+              <div class="table-container table-scrollable">
+                <table class="stats-table" id="recent-logins-table">
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Time</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
 
         </div>
       </div>

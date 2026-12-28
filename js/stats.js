@@ -11,15 +11,52 @@
   const loginBtn = document.getElementById('github-login-btn');
 
   let cachedData = null;
+  let activeTab = 'overview';
+  let overviewChartsRendered = false;
 
   function init() {
     const authResult = InteractionsCommon.handleAuthCallback(cleanUrl);
     if (authResult && !authResult.success) {
       showToast(authResult.error, 'error');
     }
+    bindTabs();
     bindCollapsibles();
     checkAuth();
     loginBtn?.addEventListener('click', handleLogin);
+  }
+
+  function setActiveTab(tabName) {
+    activeTab = tabName === 'logins' ? 'logins' : 'overview';
+    document.querySelectorAll('.stats-tab').forEach(btn => {
+      const selected = btn.dataset.tab === activeTab;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-selected', String(selected));
+    });
+    document.getElementById('stats-tab-overview')?.classList.toggle('hidden', activeTab !== 'overview');
+    document.getElementById('stats-tab-logins')?.classList.toggle('hidden', activeTab !== 'logins');
+    if (activeTab === 'overview' && cachedData && !overviewChartsRendered) {
+      overviewChartsRendered = true;
+      StatsCharts.renderVisitsChart(cachedData.visits_by_day);
+      StatsCharts.renderVisitorMap(cachedData.visit_locations);
+    }
+  }
+
+  function bindTabs() {
+    document.querySelectorAll('.stats-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setActiveTab(btn.dataset.tab);
+        const hash = btn.dataset.tab === 'logins' ? '#logins' : '';
+        if (window.location.hash !== hash) {
+          window.history.replaceState({}, document.title, window.location.pathname + window.location.search + hash);
+        }
+      });
+    });
+    if (window.location.hash === '#logins') {
+      setActiveTab('logins');
+    }
+    window.addEventListener('hashchange', () => {
+      setActiveTab(window.location.hash === '#logins' ? 'logins' : 'overview');
+    });
   }
 
   function bindCollapsibles() {
@@ -82,9 +119,9 @@
       }
       const data = await response.json();
       cachedData = data;
-      renderStats(data);
       statsLoading.classList.add('hidden');
       statsContent.classList.remove('hidden');
+      renderStats(data);
     } catch (error) {
       console.error('Error loading stats:', error);
       statsLoading.classList.add('hidden');
@@ -102,11 +139,77 @@
     document.getElementById('stat-other-visits').textContent = formatNumber(visitsByType.other || 0);
 
     renderVisitorDetails(data.visit_locations);
-    StatsCharts.renderVisitsChart(data.visits_by_day);
     renderVisitsByPage(data.visits_by_page);
-    StatsCharts.renderVisitorMap(data.visit_locations);
     StatsCharts.renderCountryGrid(data.visits_by_country);
     renderBlogTable(data.blog_stats);
+    renderGitHubLogins(data);
+
+    if (activeTab === 'overview') {
+      overviewChartsRendered = true;
+      StatsCharts.renderVisitsChart(data.visits_by_day);
+      StatsCharts.renderVisitorMap(data.visit_locations);
+    } else {
+      overviewChartsRendered = false;
+    }
+  }
+
+  function renderUserCell(username, avatarUrl) {
+    const cleanName = username || 'unknown';
+    const cleanAvatar = InteractionsCommon.safeUrl(avatarUrl);
+    const avatarHtml = cleanAvatar
+      ? `<img src="${escapeHtml(cleanAvatar)}" alt="${escapeHtml(cleanName)}" loading="lazy">`
+      : `<span class="stats-user-initials">${escapeHtml(InteractionsCommon.getInitials(cleanName))}</span>`;
+    const ghUrl = `https://github.com/${encodeURIComponent(cleanName)}`;
+    return `<a href="${escapeHtml(ghUrl)}" target="_blank" rel="noopener noreferrer" class="stats-user-cell">
+      <span class="stats-user-avatar">${avatarHtml}</span>
+      <span class="stats-user-handle">@${escapeHtml(cleanName)}</span>
+    </a>`;
+  }
+
+  function renderGitHubLogins(data) {
+    const totals = data.totals || {};
+    const users = data.user_login_counts || [];
+    const recent = data.recent_logins || [];
+
+    const uniqueCount = totals.unique_users != null ? totals.unique_users : users.length;
+    const totalCount = totals.total_logins != null ? totals.total_logins : recent.length;
+
+    const uniqEl = document.getElementById('stat-unique-users');
+    const totEl = document.getElementById('stat-total-logins');
+    const badgeEl = document.getElementById('tab-users-badge');
+    if (uniqEl) uniqEl.textContent = formatNumber(uniqueCount);
+    if (totEl) totEl.textContent = formatNumber(totalCount);
+    if (badgeEl) badgeEl.textContent = formatNumber(uniqueCount);
+
+    const usersTbody = document.querySelector('#github-users-table tbody');
+    if (usersTbody) {
+      if (!users.length) {
+        usersTbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: var(--text-secondary);">No GitHub logins recorded yet</td></tr>';
+      } else {
+        usersTbody.innerHTML = users.map(u => `
+          <tr>
+            <td>${renderUserCell(u.username, u.avatar_url)}</td>
+            <td><strong>${u.login_count || 0}</strong></td>
+            <td class="visitor-time">${u.first_login ? escapeHtml(formatDateTime(new Date(u.first_login))) : '-'}</td>
+            <td class="visitor-time">${u.last_login ? escapeHtml(formatDateTime(new Date(u.last_login))) : '-'}</td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    const recentTbody = document.querySelector('#recent-logins-table tbody');
+    if (recentTbody) {
+      if (!recent.length) {
+        recentTbody.innerHTML = '<tr><td colspan="2" style="text-align: center; color: var(--text-secondary);">No login history yet</td></tr>';
+      } else {
+        recentTbody.innerHTML = recent.map(item => `
+          <tr>
+            <td>${renderUserCell(item.username, item.avatar_url)}</td>
+            <td class="visitor-time">${item.logged_in_at ? escapeHtml(formatDateTime(new Date(item.logged_in_at))) : '-'}</td>
+          </tr>
+        `).join('');
+      }
+    }
   }
 
   function calculateVisitsByType(locations) {
