@@ -171,7 +171,7 @@
     if (W >= 1360) return { reach: clamp(margin + 205, 405, 475), alpha: 1.0, maxBough: 3 };
     if (W >= 1100) return { reach: clamp(margin + 135, 280, 350), alpha: 0.94, maxBough: 3 };
     if (W >= 640)  return { reach: 195, alpha: 0.72, maxBough: 2 };
-    return { reach: 125, alpha: 0.50, maxBough: 1 };
+    return { reach: 120, alpha: 0.38, maxBough: 1 };
   }
 
   // Tightly clustered vertical anchors (only ~60-75px apart!) forming ONE unified upper-left canopy

@@ -42,3 +42,8 @@
 .comment-submit:hover { background: var(--code-bg); }
 .comment-input-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-gradient); display: flex; align-items: center; justify-content: center; color: white; font-weight: 500; font-size: 0.7rem; flex-shrink: 0; overflow: hidden; }
 .comment-input-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+@media (max-width: 640px) {
+  .comment-input { font-size: 1rem; min-height: 40px; }
+  .comment-submit { min-height: 40px; }
+}

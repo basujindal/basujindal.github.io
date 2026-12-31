@@ -294,6 +294,14 @@
   box-shadow: var(--glass-shadow-hover);
 }
 
+.owner-notify-popover {
+  background: rgba(253, 250, 244, 0.985);
+}
+
+[data-theme="dark"] .owner-notify-popover {
+  background: rgba(38, 38, 44, 0.985);
+}
+
 .notify-push-section,
 .emoji-picker-tabs {
   background: var(--glass-bg-subtle);
@@ -403,6 +411,21 @@
   }
   .thoughts-feed {
     gap: 0.85rem;
+  }
+  .owner-notify-popover {
+    width: min(360px, calc(100vw - 2rem));
+    max-width: calc(100vw - 2rem);
+    right: 0;
+  }
+  .compose-option,
+  .action-btn,
+  .post-action {
+    min-height: 40px;
+  }
+  .compose-input textarea,
+  .inline-edit-textarea,
+  .emoji-picker-search {
+    font-size: 1rem;
   }
 }
 

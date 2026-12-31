@@ -19,57 +19,59 @@
 
     <main>
       <h1 class="page-title">Diff Checker</h1>
+      <p class="page-note">All processing happens locally in your browser, no data is sent to the web.</p>
+    </main>
+  </div>
 
-      <div class="toolbar">
-        <div class="stats">
-          <span class="added-count">+ <span id="added-count">0</span> added</span>
-          <span class="removed-count">- <span id="removed-count">0</span> removed</span>
-          <span class="unchanged-count"><span id="unchanged-count">0</span> unchanged</span>
-        </div>
-        <div class="toolbar-center">
-          <div class="toggle-container">
-            <label for="line-numbers-toggle">Line #</label>
-            <div class="toggle">
-              <input type="checkbox" id="line-numbers-toggle" checked>
-              <span class="toggle-slider"></span>
-            </div>
-          </div>
-          <div class="toggle-container">
-            <label for="inline-diff-toggle">Inline</label>
-            <div class="toggle">
-              <input type="checkbox" id="inline-diff-toggle">
-              <span class="toggle-slider"></span>
-            </div>
-          </div>
-          <div class="toggle-container" id="char-diff-container">
-            <label for="char-diff-toggle">Char diff</label>
-            <div class="toggle">
-              <input type="checkbox" id="char-diff-toggle" checked>
-              <span class="toggle-slider"></span>
-            </div>
-          </div>
-          <div class="toggle-container" id="sync-scroll-container">
-            <label for="sync-scroll-toggle">Sync</label>
-            <div class="toggle">
-              <input type="checkbox" id="sync-scroll-toggle" checked>
-              <span class="toggle-slider"></span>
-            </div>
-          </div>
-        </div>
-        <div class="toolbar-right">
-          <button class="swap-btn" id="swap-btn" type="button" title="Swap original and modified" aria-label="Swap original and modified">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/>
-            </svg>
-          </button>
-          <button class="fullscreen-btn" id="fullscreen-btn" type="button" title="Toggle fullscreen" aria-label="Enter fullscreen">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
-            </svg>
-          </button>
+  <div class="toolbar">
+    <div class="stats">
+      <span class="stats-unit">Lines</span>
+      <span class="added-count">+<span id="added-count">0</span> added</span>
+      <span class="removed-count">-<span id="removed-count">0</span> removed</span>
+      <span class="unchanged-count"><span id="unchanged-count">0</span> unchanged</span>
+    </div>
+    <div class="toolbar-center">
+      <div class="toggle-container">
+        <label for="line-numbers-toggle">Line #</label>
+        <div class="toggle">
+          <input type="checkbox" id="line-numbers-toggle" checked>
+          <span class="toggle-slider"></span>
         </div>
       </div>
-    </main>
+      <div class="toggle-container">
+        <label for="inline-diff-toggle">Inline</label>
+        <div class="toggle">
+          <input type="checkbox" id="inline-diff-toggle">
+          <span class="toggle-slider"></span>
+        </div>
+      </div>
+      <div class="toggle-container" id="char-diff-container">
+        <label for="char-diff-toggle">Char diff</label>
+        <div class="toggle">
+          <input type="checkbox" id="char-diff-toggle" checked>
+          <span class="toggle-slider"></span>
+        </div>
+      </div>
+      <div class="toggle-container" id="sync-scroll-container">
+        <label for="sync-scroll-toggle">Sync scroll</label>
+        <div class="toggle">
+          <input type="checkbox" id="sync-scroll-toggle" checked>
+          <span class="toggle-slider"></span>
+        </div>
+      </div>
+    </div>
+    <div class="toolbar-right">
+      <button class="swap-btn" id="swap-btn" type="button" title="Swap original and modified" aria-label="Swap original and modified">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/>
+        </svg>
+      </button>
+      <button class="fullscreen-btn" id="fullscreen-btn" type="button" title="Toggle fullscreen" aria-label="Enter fullscreen">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+        </svg>
+      </button>
+    </div>
   </div>
 
   <!-- Floating toolbar for fullscreen mode -->
@@ -96,7 +98,7 @@
       </div>
     </div>
     <div class="toggle-container" id="sync-scroll-container-fs">
-      <label for="sync-scroll-toggle-fs">Sync</label>
+      <label for="sync-scroll-toggle-fs">Sync scroll</label>
       <div class="toggle">
         <input type="checkbox" id="sync-scroll-toggle-fs" checked>
         <span class="toggle-slider"></span>

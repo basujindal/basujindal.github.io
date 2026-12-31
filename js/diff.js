@@ -362,6 +362,11 @@
   const addedCount = document.getElementById('added-count');
   const removedCount = document.getElementById('removed-count');
   const unchangedCount = document.getElementById('unchanged-count');
+  const setStats = (a, r, u) => {
+    addedCount.textContent = String(a);
+    removedCount.textContent = String(r);
+    unchangedCount.textContent = String(u);
+  };
   const charDiffToggle = document.getElementById('char-diff-toggle');
   const lineNumbersToggle = document.getElementById('line-numbers-toggle');
   const inlineDiffToggle = document.getElementById('inline-diff-toggle');
@@ -667,9 +672,7 @@
       text2Overlay.innerHTML = '<div class="overlay-line"><span class="inline-placeholder">Paste modified text here...</span></div>';
       text1Gutter.innerHTML = '<div>1</div>';
       text2Gutter.innerHTML = '<div>1</div>';
-      addedCount.textContent = '0';
-      removedCount.textContent = '0';
-      unchangedCount.textContent = '0';
+      setStats(0, 0, 0);
       return;
     }
 
@@ -686,9 +689,7 @@
       else if (t === 'removed') removed++;
       else unchanged++;
     }
-    addedCount.textContent = String(added);
-    removedCount.textContent = String(removed);
-    unchangedCount.textContent = String(unchanged);
+    setStats(added, removed, unchanged);
 
     const groups = groupHunks(lineDiff);
     const hunkPairs = new Map();

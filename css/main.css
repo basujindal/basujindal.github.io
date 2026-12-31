@@ -174,9 +174,11 @@ footer { padding: 2rem 0; text-align: center; color: var(--text-secondary); font
 /* Mobile responsive */
 @media (max-width: 600px) {
   .hamburger { display: flex; }
-  header { flex-wrap: nowrap; gap: 0.5rem; padding: 0.75rem 1.5rem; border-radius: 0; border-left: none; border-right: none; }
-  header nav { position: fixed; top: 0; right: 0; transform: translateX(100%); visibility: hidden; width: 70%; max-width: 280px; height: 100vh; background: var(--glass-bg-strong); backdrop-filter: var(--glass-blur-strong); -webkit-backdrop-filter: var(--glass-blur-strong); border-left: 1px solid var(--glass-border); flex-direction: column; justify-content: flex-start; padding: 5rem 2rem 2rem; gap: 0; transition: transform 0.3s var(--glass-spring), visibility 0.3s ease; box-shadow: -8px 0 32px var(--shadow); z-index: 100; }
+  header { flex-wrap: nowrap; gap: 0.5rem; padding: 0.75rem 1.25rem; border-radius: 0; border-left: none; border-right: none; }
+  header:has(nav.open) { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--card-bg); }
+  header nav { position: fixed; top: 0; right: 0; bottom: 0; transform: translateX(100%); visibility: hidden; width: 72%; max-width: 280px; height: 100dvh; max-height: 100dvh; overflow-y: auto; background: var(--card-bg); border-left: 1px solid var(--glass-border); flex-direction: column; justify-content: flex-start; padding: calc(4.75rem + env(safe-area-inset-top)) 1.75rem calc(2rem + env(safe-area-inset-bottom)); gap: 0; transition: transform 0.3s var(--glass-spring), visibility 0.3s ease; box-shadow: -8px 0 32px var(--shadow); z-index: 105; }
   header nav.open { transform: translateX(0); visibility: visible; }
+  .hamburger { z-index: 110; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
   header nav a { font-size: 1.1rem; padding: 1rem 0; border-bottom: 1px solid var(--glass-hairline); width: 100%; }
   header nav a:last-child { border-bottom: none; }
   .user-menu { width: 100%; }
@@ -250,6 +252,7 @@ footer { padding: 2rem 0; text-align: center; color: var(--text-secondary); font
 /* Page titles */
 .page-title { font-size: 2rem; margin-bottom: 0.5rem; letter-spacing: -0.02em; }
 .page-subtitle { color: var(--text-secondary); margin-bottom: 2rem; }
+.page-note { font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1.5rem; opacity: 0.85; }
 
 /* Blog grid — Liquid Glass cards with specular sheen & spring hover */
 .blog-grid { display: flex; flex-direction: column; gap: 1rem; }
@@ -349,7 +352,7 @@ footer { padding: 2rem 0; text-align: center; color: var(--text-secondary); font
   .page-title { font-size: 1.6rem; }
   .blog-card { flex-direction: column; align-items: flex-start; gap: 0.5rem; padding: 1.25rem; }
   .blog-card-arrow { display: none; }
-  .go-to-top { width: 44px; height: 44px; bottom: 1.25rem; right: 4.5rem; }
+  .go-to-top { width: 44px; height: 44px; bottom: calc(1.25rem + env(safe-area-inset-bottom)); right: 4.5rem; }
   .go-to-top svg { width: 20px; height: 20px; }
 }
 

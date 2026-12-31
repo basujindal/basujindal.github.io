@@ -393,9 +393,15 @@
   .thought-stats { width: 100%; padding-top: 0.75rem; border-top: 1px solid var(--glass-hairline); }
 }
 
+@media (max-width: 640px) {
+  .stats-tabs { position: static; display: flex; width: 100%; border-radius: 20px; gap: 0.25rem; }
+  .stats-tab { min-height: 38px; padding: 0.45rem 0.85rem; }
+  .table-container, .table-scrollable, .table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .stats-table th, .stats-table td { padding: 0.75rem 0.85rem; }
+}
+
 @media (max-width: 480px) {
   .stats-grid, .stats-grid-2, .stats-grid-3, .stats-grid-4, .stats-grid-5, .country-grid { grid-template-columns: 1fr; }
-  .stats-tabs { position: static; display: flex; width: 100%; border-radius: 20px; }
   .auth-card { padding: 2rem 1.5rem; }
   #visitor-map { height: 250px; }
 }
