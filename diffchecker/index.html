@@ -45,12 +45,10 @@
           <span class="toggle-slider"></span>
         </div>
       </div>
-      <div class="toggle-container" id="char-diff-container">
-        <label for="char-diff-toggle">Char diff</label>
-        <div class="toggle">
-          <input type="checkbox" id="char-diff-toggle" checked>
-          <span class="toggle-slider"></span>
-        </div>
+      <div class="segmented-control" id="diff-granularity" role="radiogroup" aria-label="Diff granularity" data-granularity-group>
+        <button type="button" class="seg-btn" role="radio" aria-checked="false" tabindex="-1" data-granularity="line" title="Line-level diff only">Line</button>
+        <button type="button" class="seg-btn active" role="radio" aria-checked="true" tabindex="0" data-granularity="word" title="Word-level diff">Word</button>
+        <button type="button" class="seg-btn" role="radio" aria-checked="false" tabindex="-1" data-granularity="char" title="Character-level diff">Char</button>
       </div>
       <div class="toggle-container" id="sync-scroll-container">
         <label for="sync-scroll-toggle">Sync scroll</label>
@@ -90,12 +88,10 @@
         <span class="toggle-slider"></span>
       </div>
     </div>
-    <div class="toggle-container" id="char-diff-container-fs">
-      <label for="char-diff-toggle-fs">Char diff</label>
-      <div class="toggle">
-        <input type="checkbox" id="char-diff-toggle-fs" checked>
-        <span class="toggle-slider"></span>
-      </div>
+    <div class="segmented-control" id="diff-granularity-fs" role="radiogroup" aria-label="Diff granularity" data-granularity-group>
+      <button type="button" class="seg-btn" role="radio" aria-checked="false" tabindex="-1" data-granularity="line" title="Line-level diff only">Line</button>
+      <button type="button" class="seg-btn active" role="radio" aria-checked="true" tabindex="0" data-granularity="word" title="Word-level diff">Word</button>
+      <button type="button" class="seg-btn" role="radio" aria-checked="false" tabindex="-1" data-granularity="char" title="Character-level diff">Char</button>
     </div>
     <div class="toggle-container" id="sync-scroll-container-fs">
       <label for="sync-scroll-toggle-fs">Sync scroll</label>
@@ -135,12 +131,15 @@
     </div>
     <div class="diff-panel" data-panel="diff">
       <div class="panel-header diff-panel-header">
-        <span>Inline Diff</span>
+        <div class="diff-panel-title">
+          <span>Inline Diff</span>
+          <span class="diff-edit-hint">Edit modified lines directly</span>
+        </div>
         <button class="diff-edit-btn" id="diff-edit-btn" type="button" title="Switch back to side-by-side editor">
-          Edit Text
+          Split View
         </button>
       </div>
-      <div class="diff-output" id="diff-output"><div class="line line-unchanged"><span class="line-content">Paste text in the editor to see the diff...</span></div></div>
+      <div class="diff-output" id="diff-output"></div>
     </div>
   </div>
 

@@ -7,6 +7,9 @@
   const graphemeSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
     ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
     : null;
+  const wordSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'word' })
+    : null;
 
   function normalizeText(str) {
     return String(str == null ? '' : str).replace(/\r\n?/g, '\n');
@@ -18,6 +21,27 @@
       return Array.from(graphemeSegmenter.segment(str), s => s.segment);
     }
     return Array.from(str);
+  }
+
+  function splitWords(str) {
+    if (!str) return [];
+    const raw = wordSegmenter
+      ? Array.from(wordSegmenter.segment(str), s => s.segment)
+      : (str.match(/[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu) || Array.from(str));
+    // Split dotted/colon code tokens (e.g. user.name, v1.2.3, foo:bar) into sub-tokens
+    const out = [];
+    for (let i = 0; i < raw.length; i++) {
+      const seg = raw[i];
+      if (seg.length > 1 && /[.:]/.test(seg)) {
+        const parts = seg.split(/([.:])/);
+        for (let j = 0; j < parts.length; j++) {
+          if (parts[j]) out.push(parts[j]);
+        }
+      } else {
+        out.push(seg);
+      }
+    }
+    return out;
   }
 
   function escapeHtml(text) {
@@ -105,35 +129,41 @@
     return diffArrays(splitGraphemes(s1), splitGraphemes(s2));
   }
 
-  // O(L1 + L2) multiset overlap upper bound to avoid running LCS on dissimilar line pairs
-  function fastBagSimilarity(g1, g2) {
-    const maxLen = Math.max(g1.length, g2.length);
-    if (maxLen === 0) return 0;
-    const counts = new Map();
-    for (let i = 0; i < g1.length; i++) {
-      counts.set(g1[i], (counts.get(g1[i]) || 0) + 1);
-    }
-    let common = 0;
-    for (let j = 0; j < g2.length; j++) {
-      const c = counts.get(g2[j]);
-      if (c > 0) {
-        common++;
-        counts.set(g2[j], c - 1);
-      }
-    }
-    return common / maxLen;
+  function wordDiff(s1, s2) {
+    return diffArrays(splitWords(s1), splitWords(s2));
   }
 
-  function findSimilarPairs(removed, added) {
+  // O(L1 + L2) character-weighted multiset overlap upper bound to skip dissimilar line pairs
+  function fastBagSimilarity(t1, t2, maxChars) {
+    if (maxChars === 0) return 0;
+    const counts = new Map();
+    for (let i = 0; i < t1.length; i++) {
+      counts.set(t1[i], (counts.get(t1[i]) || 0) + 1);
+    }
+    let commonChars = 0;
+    for (let j = 0; j < t2.length; j++) {
+      const tok = t2[j];
+      const c = counts.get(tok);
+      if (c > 0) {
+        commonChars += tok.length;
+        counts.set(tok, c - 1);
+      }
+    }
+    return commonChars / maxChars;
+  }
+
+  function findSimilarPairs(removed, added, granularity = 'char') {
     if (!removed.length || !added.length) return [];
-    const remGraphemes = removed.map(splitGraphemes);
-    const addGraphemes = added.map(splitGraphemes);
+    const tokenize = granularity === 'word' ? splitWords : splitGraphemes;
+    const remTokens = removed.map(tokenize);
+    const addTokens = added.map(tokenize);
     const pairs = [];
     const usedAdded = new Set();
     const useWindow = removed.length * added.length > MAX_PAIR_MATRIX;
 
     for (let remIdx = 0; remIdx < removed.length; remIdx++) {
-      const g1 = remGraphemes[remIdx];
+      const t1 = remTokens[remIdx];
+      const len1 = removed[remIdx].length;
       let bestMatch = -1;
       let bestScore = 0.3;
       let bestDiff = null;
@@ -143,18 +173,17 @@
 
       for (let addIdx = jStart; addIdx < jEnd; addIdx++) {
         if (usedAdded.has(addIdx)) continue;
-        const g2 = addGraphemes[addIdx];
-        const maxLen = Math.max(g1.length, g2.length);
-        if (maxLen === 0) continue;
-        // Skip pairs that cannot possibly beat current bestScore
-        if (fastBagSimilarity(g1, g2) <= bestScore) continue;
+        const t2 = addTokens[addIdx];
+        const maxChars = Math.max(len1, added[addIdx].length);
+        if (maxChars === 0) continue;
+        if (fastBagSimilarity(t1, t2, maxChars) <= bestScore) continue;
 
-        const d = diffArrays(g1, g2);
-        let common = 0;
+        const d = diffArrays(t1, t2);
+        let commonChars = 0;
         for (let k = 0; k < d.length; k++) {
-          if (d[k].type === 'unchanged') common++;
+          if (d[k].type === 'unchanged') commonChars += d[k].value.length;
         }
-        const score = common / maxLen;
+        const score = commonChars / maxChars;
         if (score > bestScore) {
           bestScore = score;
           bestMatch = addIdx;
@@ -269,22 +298,7 @@
     return entries;
   }
 
-  function renderCharDiffTokens(tokens) {
-    let out = '';
-    for (let i = 0; i < tokens.length; i++) {
-      const item = tokens[i];
-      const cls = item.type === 'added' ? 'char-added' : item.type === 'removed' ? 'char-removed' : 'char-unchanged';
-      // Coalesce adjacent spans of the same class to reduce DOM node count
-      let run = item.value;
-      while (i + 1 < tokens.length && tokens[i + 1].type === item.type) {
-        run += tokens[++i].value;
-      }
-      out += `<span class="${cls}">${escapeHtml(run)}</span>`;
-    }
-    return out;
-  }
-
-  function renderInlineCharDiffTokens(tokens, side) {
+  function renderInlineCharDiffTokens(tokens, side, emptyPlaceholder = '\u200b') {
     let out = '';
     for (let i = 0; i < tokens.length; i++) {
       const item = tokens[i];
@@ -300,11 +314,7 @@
       }
       out += `<span class="${cls}">${escapeHtml(run)}</span>`;
     }
-    return out || '\u200b';
-  }
-
-  function renderCharDiff(str1, str2) {
-    return renderCharDiffTokens(charDiff(str1, str2));
+    return out || emptyPlaceholder;
   }
 
   // Piecewise-linear anchor mapping between left/right scroll coordinates.
@@ -337,14 +347,14 @@
   window.DiffEngine = {
     normalizeText,
     splitGraphemes,
+    splitWords,
     escapeHtml,
     diffArrays,
     charDiff,
+    wordDiff,
     findSimilarPairs,
     groupHunks,
     orderHunkEntries,
-    renderCharDiff,
-    renderCharDiffTokens,
     renderInlineCharDiffTokens,
     mapScrollCoordinate,
   };
@@ -367,7 +377,7 @@
     removedCount.textContent = String(r);
     unchangedCount.textContent = String(u);
   };
-  const charDiffToggle = document.getElementById('char-diff-toggle');
+  const granularityGroups = Array.from(document.querySelectorAll('[data-granularity-group]'));
   const lineNumbersToggle = document.getElementById('line-numbers-toggle');
   const inlineDiffToggle = document.getElementById('inline-diff-toggle');
   const fullscreenBtn = document.getElementById('fullscreen-btn');
@@ -375,7 +385,6 @@
   const swapBtn = document.getElementById('swap-btn');
   const swapBtnFs = document.getElementById('swap-btn-fs');
   const lineNumbersToggleFs = document.getElementById('line-numbers-toggle-fs');
-  const charDiffToggleFs = document.getElementById('char-diff-toggle-fs');
   const inlineDiffToggleFs = document.getElementById('inline-diff-toggle-fs');
   const syncScrollToggle = document.getElementById('sync-scroll-toggle');
   const syncScrollToggleFs = document.getElementById('sync-scroll-toggle-fs');
@@ -383,13 +392,46 @@
   const syncScrollContainerFs = document.getElementById('sync-scroll-container-fs');
   const diffEditBtn = document.getElementById('diff-edit-btn');
 
+  // Feature-detect plaintext-only so older browsers fall back cleanly to editable mode
+  const EDITABLE_MODE = (() => {
+    const probe = document.createElement('span');
+    probe.contentEditable = 'plaintext-only';
+    return probe.contentEditable === 'plaintext-only' ? 'plaintext-only' : 'true';
+  })();
+
+  let diffGranularity = 'word';
   let timeout = null;
+  let inlineDiffTimer = null;
+  let pendingInlineFocus = null;
   let gutterRafId = null;
   let lastGroups = [];
   let lastHunkPairs = new Map();
   let scrollAnchors = [[0, 0]];
   let suppressScrollSide = null;
   let suppressTimer = null;
+  let isComposingInline = false;
+  const inlineUndoStack = [];
+  const inlineRedoStack = [];
+  const MAX_INLINE_UNDO = 100;
+  let lastUndoPushTime = 0;
+  let lastUndoLine = -1;
+
+  function resetUndoCoalescing() {
+    lastUndoPushTime = 0;
+    lastUndoLine = -1;
+  }
+
+  function flushPendingInlineDiff(restoreFocus = false) {
+    if (inlineDiffTimer === null) return;
+    clearTimeout(inlineDiffTimer);
+    inlineDiffTimer = null;
+    const focus = pendingInlineFocus;
+    pendingInlineFocus = null;
+    const prevScrollTop = diffOutput.scrollTop;
+    computeDiff();
+    diffOutput.scrollTop = prevScrollTop;
+    if (restoreFocus && focus) focusInlineLine(focus.line, focus.offset);
+  }
 
   function updateSyncToggleVisibility() {
     const hide = inlineDiffToggle.checked;
@@ -424,9 +466,44 @@
     b?.addEventListener('change', handler(b, a));
   }
 
+  function setDiffGranularity(mode, triggerCompute = true) {
+    if (mode !== 'line' && mode !== 'word' && mode !== 'char') return;
+    diffGranularity = mode;
+    granularityGroups.forEach(group => {
+      group.querySelectorAll('.seg-btn').forEach(btn => {
+        const active = btn.dataset.granularity === mode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+        btn.tabIndex = active ? 0 : -1;
+      });
+    });
+    if (triggerCompute) {
+      clearTimeout(timeout);
+      computeDiff();
+    }
+  }
+
+  granularityGroups.forEach(group => {
+    const btns = Array.from(group.querySelectorAll('.seg-btn'));
+    group.addEventListener('click', e => {
+      const btn = e.target.closest('.seg-btn');
+      if (btn) setDiffGranularity(btn.dataset.granularity);
+    });
+    group.addEventListener('keydown', e => {
+      const isPrev = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+      const isNext = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+      if (!isPrev && !isNext) return;
+      const idx = btns.findIndex(b => b.dataset.granularity === diffGranularity);
+      if (idx === -1) return;
+      e.preventDefault();
+      const next = btns[(idx + (isNext ? 1 : btns.length - 1)) % btns.length];
+      setDiffGranularity(next.dataset.granularity);
+      next.focus();
+    });
+  });
+
   syncToggle(lineNumbersToggle, lineNumbersToggleFs, updateLineNumbersMode);
   syncToggle(inlineDiffToggle, inlineDiffToggleFs, updateInlineMode);
-  syncToggle(charDiffToggle, charDiffToggleFs);
   syncToggle(syncScrollToggle, syncScrollToggleFs, () => {
     if (syncScrollToggle?.checked && !inlineDiffToggle.checked) {
       syncCompanionScroll('left');
@@ -435,6 +512,12 @@
 
   function swapTexts() {
     clearTimeout(timeout);
+    clearTimeout(inlineDiffTimer);
+    inlineDiffTimer = null;
+    pendingInlineFocus = null;
+    inlineUndoStack.length = 0;
+    inlineRedoStack.length = 0;
+    resetUndoCoalescing();
     [text1.value, text2.value] = [text2.value, text1.value];
     computeDiff();
   }
@@ -471,7 +554,7 @@
     syncGuttersAfterLayout();
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && document.body.classList.contains('diff-fullscreen')) {
+    if (e.key === 'Escape' && !isComposingInline && !e.isComposing && document.body.classList.contains('diff-fullscreen')) {
       document.body.classList.remove('diff-fullscreen');
       syncGuttersAfterLayout();
     }
@@ -657,9 +740,13 @@
   }
 
   function computeDiff() {
+    clearTimeout(inlineDiffTimer);
+    inlineDiffTimer = null;
+    pendingInlineFocus = null;
     const val1 = normalizeText(text1.value);
     const val2 = normalizeText(text2.value);
-    const useCharDiff = charDiffToggle.checked;
+    const granularity = diffGranularity;
+    const useTokenDiff = granularity !== 'line';
     const showLineNumbers = lineNumbersToggle.checked;
     const useUnifiedInline = inlineDiffToggle.checked;
 
@@ -667,7 +754,14 @@
       lastGroups = [];
       lastHunkPairs = new Map();
       scrollAnchors = [[0, 0]];
-      diffOutput.innerHTML = '<div class="line line-unchanged"><span class="line-content">Paste text in the editor to see the diff...</span></div>';
+      if (useUnifiedInline) {
+        const emptyGutter = showLineNumbers
+          ? '<span class="line-gutter"><span class="line-number">    </span><span class="line-number">   1</span></span>'
+          : '';
+        diffOutput.innerHTML = `<div class="line line-unchanged line-editable line-empty" data-right-line="0">${emptyGutter}<span class="line-symbol"> </span><span class="line-content" contenteditable="${EDITABLE_MODE}" spellcheck="false" role="textbox" aria-label="Modified line 1" data-placeholder="Type or paste modified text here..."><br></span></div>`;
+      } else {
+        diffOutput.innerHTML = '';
+      }
       text1Overlay.innerHTML = '<div class="overlay-line"><span class="inline-placeholder">Paste original text here...</span></div>';
       text2Overlay.innerHTML = '<div class="overlay-line"><span class="inline-placeholder">Paste modified text here...</span></div>';
       text1Gutter.innerHTML = '<div>1</div>';
@@ -693,10 +787,10 @@
 
     const groups = groupHunks(lineDiff);
     const hunkPairs = new Map();
-    if (useCharDiff) {
+    if (useTokenDiff) {
       groups.forEach((g, idx) => {
         if (g.type === 'hunk') {
-          hunkPairs.set(idx, findSimilarPairs(g.removedLines, g.addedLines));
+          hunkPairs.set(idx, findSimilarPairs(g.removedLines, g.addedLines, granularity));
         }
       });
     }
@@ -704,51 +798,403 @@
     lastHunkPairs = hunkPairs;
 
     if (!useUnifiedInline) {
-      renderInlineOverlays(lines1, lines2, groups, hunkPairs, useCharDiff);
+      renderInlineOverlays(lines1, lines2, groups, hunkPairs, useTokenDiff);
       return;
     }
 
-    // Build single-window unified inline diff
-    const renderRow = (rowClass, left, right, symbol, bodyHtml) => {
+    // Build single-window unified inline diff with live-editable modified lines
+    const renderRow = (rowClass, left, right, symbol, bodyHtml, editable = false, placeholder = '') => {
       const gutter = showLineNumbers
         ? `<span class="line-gutter"><span class="line-number">${left !== null ? String(left).padStart(4) : '    '}</span><span class="line-number">${right !== null ? String(right).padStart(4) : '    '}</span></span>`
         : '';
+      if (editable) {
+        const isEmpty = !bodyHtml;
+        const emptyCls = isEmpty && placeholder ? ' line-empty' : '';
+        const phAttr = placeholder ? ` data-placeholder="${escapeHtml(placeholder)}"` : '';
+        const label = right > 0 ? `Modified line ${right}` : 'New modified line';
+        return `<div class="line ${rowClass} line-editable${emptyCls}" data-right-line="${right}">${gutter}<span class="line-symbol">${symbol}</span><span class="line-content" contenteditable="${EDITABLE_MODE}" spellcheck="false" role="textbox" aria-label="${label}"${phAttr}>${bodyHtml || '<br>'}</span></div>`;
+      }
       return `<div class="line ${rowClass}">${gutter}<span class="line-symbol">${symbol}</span><span class="line-content">${bodyHtml || '\u200b'}</span></div>`;
     };
 
     let html = '';
     groups.forEach((g, idx) => {
       if (g.type === 'unchanged') {
-        html += renderRow('line-unchanged', g.leftLine, g.rightLine, ' ', escapeHtml(g.value));
+        html += renderRow('line-unchanged', g.leftLine, g.rightLine, ' ', escapeHtml(g.value), true);
         return;
       }
 
-      if (useCharDiff) {
+      if (useTokenDiff) {
         const pairs = hunkPairs.get(idx) || [];
         const ordered = orderHunkEntries(g, pairs);
         ordered.forEach(entry => {
           if (entry.type === 'removed') {
-            html += renderRow('line-removed', entry.leftLine, null, '-', escapeHtml(entry.value));
+            html += renderRow('line-removed', entry.leftLine, null, '-', escapeHtml(entry.value), false);
           } else if (entry.type === 'modified') {
-            html += renderRow('line-modified', entry.leftLine, entry.rightLine, '~', renderCharDiffTokens(entry.pair.charDiff));
+            html += renderRow('line-removed line-paired-removed', entry.leftLine, null, '-', renderInlineCharDiffTokens(entry.pair.charDiff, 'original', '\u200b'), false);
+            html += renderRow('line-added line-paired-added', null, entry.rightLine, '+', renderInlineCharDiffTokens(entry.pair.charDiff, 'modified', ''), true);
           } else {
-            html += renderRow('line-added', null, entry.rightLine, '+', escapeHtml(entry.value));
+            html += renderRow('line-added', null, entry.rightLine, '+', escapeHtml(entry.value), true);
           }
         });
       } else {
         for (let r = 0; r < g.removedLines.length; r++) {
-          html += renderRow('line-removed', g.removedNums[r], null, '-', escapeHtml(g.removedLines[r]));
+          html += renderRow('line-removed', g.removedNums[r], null, '-', escapeHtml(g.removedLines[r]), false);
         }
         for (let a = 0; a < g.addedLines.length; a++) {
-          html += renderRow('line-added', null, g.addedNums[a], '+', escapeHtml(g.addedLines[a]));
+          html += renderRow('line-added', null, g.addedNums[a], '+', escapeHtml(g.addedLines[a]), true);
         }
       }
     });
+
+    if (lines2.length === 0) {
+      html += renderRow('line-added', null, 0, '+', '', true, 'Type or paste modified text here...');
+    }
 
     diffOutput.innerHTML = html;
     text1Overlay.innerHTML = '';
     text2Overlay.innerHTML = '';
   }
+
+  // ===== Live Inline Editing for Modified Text =====
+  function getEditableLineText(contentEl) {
+    return normalizeText(contentEl.textContent || '');
+  }
+
+  function offsetInContainer(root, container, offset) {
+    if (container === root) {
+      let total = 0;
+      for (let i = 0; i < offset && i < root.childNodes.length; i++) {
+        total += (root.childNodes[i].textContent || '').length;
+      }
+      return total;
+    }
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let total = 0;
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node === container) return total + Math.min(offset, node.nodeValue.length);
+      total += node.nodeValue.length;
+    }
+    return total;
+  }
+
+  function getCaretOffsets(contentEl) {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) {
+      const len = getEditableLineText(contentEl).length;
+      return [len, len];
+    }
+    const range = sel.getRangeAt(0);
+    if (!contentEl.contains(range.startContainer) || !contentEl.contains(range.endContainer)) {
+      const len = getEditableLineText(contentEl).length;
+      return [len, len];
+    }
+    const start = offsetInContainer(contentEl, range.startContainer, range.startOffset);
+    const end = offsetInContainer(contentEl, range.endContainer, range.endOffset);
+    return start <= end ? [start, end] : [end, start];
+  }
+
+  function setCaretOffset(contentEl, targetOffset) {
+    const sel = window.getSelection();
+    if (!sel) return;
+    const clamped = Math.max(0, Math.min(targetOffset, getEditableLineText(contentEl).length));
+    const range = document.createRange();
+    const walker = document.createTreeWalker(contentEl, NodeFilter.SHOW_TEXT);
+    let remaining = clamped;
+    let node;
+    let lastNode = null;
+    while ((node = walker.nextNode())) {
+      lastNode = node;
+      const len = node.nodeValue.length;
+      if (remaining <= len) {
+        range.setStart(node, remaining);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return;
+      }
+      remaining -= len;
+    }
+    if (lastNode) {
+      range.setStart(lastNode, lastNode.nodeValue.length);
+    } else {
+      range.setStart(contentEl, 0);
+    }
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function focusInlineLine(rightLine, offset) {
+    let row = diffOutput.querySelector(`.line[data-right-line="${rightLine}"]`);
+    if (!row && rightLine <= 1) row = diffOutput.querySelector('.line[data-right-line="0"]');
+    if (!row) {
+      const rows = diffOutput.querySelectorAll('.line[data-right-line]');
+      row = rows[rows.length - 1];
+    }
+    const contentEl = row?.querySelector('.line-content');
+    if (!contentEl) return;
+    contentEl.focus({ preventScroll: true });
+    setCaretOffset(contentEl, offset);
+    // Keep row visible inside #diff-output without scrolling outer window
+    const outRect = diffOutput.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    if (rowRect.top < outRect.top) {
+      diffOutput.scrollTop -= (outRect.top - rowRect.top) + 4;
+    } else if (rowRect.bottom > outRect.bottom) {
+      diffOutput.scrollTop += (rowRect.bottom - outRect.bottom) + 4;
+    }
+  }
+
+  function pushInlineUndo(prevValue, line, offset, force = false) {
+    inlineRedoStack.length = 0;
+    const now = Date.now();
+    if (!force && inlineUndoStack.length > 0 && line === lastUndoLine && now - lastUndoPushTime < 450) {
+      lastUndoPushTime = now;
+      return;
+    }
+    inlineUndoStack.push({ value: prevValue, line, offset });
+    if (inlineUndoStack.length > MAX_INLINE_UNDO) inlineUndoStack.shift();
+    lastUndoPushTime = now;
+    lastUndoLine = line;
+  }
+
+  function getTotalLineEstimate() {
+    return (text1.value.match(/\n/g)?.length || 0) + (text2.value.match(/\n/g)?.length || 0) + 2;
+  }
+
+  function applyModifiedLines(lines2, focusLine, focusOffset, prevValue, undoLine, undoOffset, forceUndo = false, allowDefer = false) {
+    if (prevValue !== null) pushInlineUndo(prevValue, undoLine, undoOffset, forceUndo);
+    text2.value = lines2.join('\n');
+    clearTimeout(timeout);
+    clearTimeout(inlineDiffTimer);
+    inlineDiffTimer = null;
+    pendingInlineFocus = null;
+
+    const totalLines = getTotalLineEstimate();
+    if (allowDefer && totalLines > IMMEDIATE_LINE_THRESHOLD) {
+      pendingInlineFocus = { line: focusLine, offset: focusOffset };
+      inlineDiffTimer = setTimeout(() => flushPendingInlineDiff(true), totalLines > 1500 ? 150 : 90);
+      return;
+    }
+
+    const prevScrollTop = diffOutput.scrollTop;
+    computeDiff();
+    diffOutput.scrollTop = prevScrollTop;
+    focusInlineLine(focusLine, focusOffset);
+  }
+
+  function insertPlainTextAtSelection(contentEl, row, text) {
+    const rightLine = Number(row.dataset.rightLine);
+    const [start, end] = getCaretOffsets(contentEl);
+    if (!text && start === end) return;
+    flushPendingInlineDiff(false);
+
+    const prevValue = text2.value;
+    const lines2 = getCurrentLines2();
+    const cur = rightLine === 0 ? '' : (lines2[rightLine - 1] ?? '');
+    const merged = cur.slice(0, start) + text + cur.slice(end);
+    const parts = merged.split('\n');
+    const insertedLines = text.split('\n');
+    const targetLine = (rightLine === 0 ? 1 : rightLine) + insertedLines.length - 1;
+    const targetOffset = insertedLines.length === 1
+      ? start + text.length
+      : insertedLines[insertedLines.length - 1].length;
+
+    if (rightLine === 0) {
+      applyModifiedLines(parts, targetLine, targetOffset, prevValue, 0, 0, true);
+    } else {
+      lines2.splice(rightLine - 1, 1, ...parts);
+      applyModifiedLines(lines2, targetLine, targetOffset, prevValue, rightLine, start, true);
+    }
+  }
+
+  function splitInlineLine(contentEl, row) {
+    const rightLine = Number(row.dataset.rightLine);
+    const [start, end] = getCaretOffsets(contentEl);
+    flushPendingInlineDiff(false);
+    const prevValue = text2.value;
+    const lines2 = getCurrentLines2();
+    if (rightLine === 0) {
+      applyModifiedLines(['', ''], 2, 0, prevValue, 0, 0, true);
+    } else {
+      const cur = lines2[rightLine - 1] ?? '';
+      lines2.splice(rightLine - 1, 1, cur.slice(0, start), cur.slice(end));
+      applyModifiedLines(lines2, rightLine + 1, 0, prevValue, rightLine, start, true);
+    }
+  }
+
+  function getCurrentLines2() {
+    const val = normalizeText(text2.value);
+    return val ? val.split('\n') : [];
+  }
+
+  diffOutput.addEventListener('compositionstart', () => { isComposingInline = true; });
+  diffOutput.addEventListener('compositionend', e => {
+    isComposingInline = false;
+    e.target.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  diffOutput.addEventListener('focusout', e => {
+    if (inlineDiffTimer !== null && !diffOutput.contains(e.relatedTarget)) {
+      flushPendingInlineDiff(false);
+    }
+  });
+
+  diffOutput.addEventListener('beforeinput', e => {
+    const contentEl = e.target.closest('.line-content[contenteditable]');
+    const row = contentEl?.closest('.line[data-right-line]');
+    if (!contentEl || !row) return;
+    if ((e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') && !isComposingInline) {
+      e.preventDefault();
+      splitInlineLine(contentEl, row);
+    } else if (e.inputType && e.inputType.startsWith('format')) {
+      e.preventDefault();
+    }
+  });
+
+  diffOutput.addEventListener('mousedown', e => {
+    const row = e.target.closest('.line-editable');
+    if (!row || e.target.closest('.line-content')) return;
+    const contentEl = row.querySelector('.line-content');
+    if (!contentEl) return;
+    e.preventDefault();
+    contentEl.focus({ preventScroll: true });
+    setCaretOffset(contentEl, getEditableLineText(contentEl).length);
+  });
+
+  diffOutput.addEventListener('input', e => {
+    if (isComposingInline || e.isComposing) return;
+    const contentEl = e.target.closest('.line-content[contenteditable]');
+    const row = contentEl?.closest('.line[data-right-line]');
+    if (!contentEl || !row) return;
+
+    const rightLine = Number(row.dataset.rightLine);
+    const newText = getEditableLineText(contentEl);
+    const [, caretEnd] = getCaretOffsets(contentEl);
+    const prevValue = text2.value;
+    const lines2 = getCurrentLines2();
+
+    if (rightLine === 0) {
+      if (!newText) return;
+      const parts = newText.split('\n');
+      const targetLine = parts.length;
+      const targetOffset = parts.length === 1 ? caretEnd : parts[parts.length - 1].length;
+      applyModifiedLines(parts, targetLine, targetOffset, prevValue, 0, 0, true);
+      return;
+    }
+
+    const idx = rightLine - 1;
+    if (idx < 0 || idx >= lines2.length) return;
+    const prevLine = lines2[idx];
+    const preOffset = Math.max(0, caretEnd - (newText.length - prevLine.length));
+
+    if (newText.includes('\n')) {
+      const parts = newText.split('\n');
+      lines2.splice(idx, 1, ...parts);
+      applyModifiedLines(lines2, rightLine + parts.length - 1, parts[parts.length - 1].length, prevValue, rightLine, preOffset, true);
+    } else {
+      lines2[idx] = newText;
+      const focusLine = lines2.length === 1 && newText === '' ? 0 : rightLine;
+      const forceImmediate = focusLine === 0;
+      applyModifiedLines(lines2, focusLine, caretEnd, prevValue, rightLine, preOffset, false, !forceImmediate);
+    }
+  });
+
+  diffOutput.addEventListener('paste', e => {
+    const contentEl = e.target.closest('.line-content[contenteditable]');
+    const row = contentEl?.closest('.line[data-right-line]');
+    if (!contentEl || !row) return;
+    e.preventDefault();
+    insertPlainTextAtSelection(contentEl, row, normalizeText(e.clipboardData?.getData('text/plain') || ''));
+  });
+
+  diffOutput.addEventListener('drop', e => {
+    const contentEl = e.target.closest('.line-content[contenteditable]');
+    const row = contentEl?.closest('.line[data-right-line]');
+    if (!contentEl || !row) return;
+    e.preventDefault();
+    insertPlainTextAtSelection(contentEl, row, normalizeText(e.dataTransfer?.getData('text/plain') || ''));
+  });
+
+  diffOutput.addEventListener('keydown', e => {
+    const contentEl = e.target.closest('.line-content[contenteditable]');
+    const row = contentEl?.closest('.line[data-right-line]');
+    if (!contentEl || !row) return;
+
+    const rightLine = Number(row.dataset.rightLine);
+    const [start, end] = getCaretOffsets(contentEl);
+    const isMod = e.metaKey || e.ctrlKey;
+
+    if (isMod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      if (!inlineUndoStack.length) return;
+      e.preventDefault();
+      flushPendingInlineDiff(false);
+      resetUndoCoalescing();
+      inlineRedoStack.push({ value: text2.value, line: rightLine, offset: start });
+      const snap = inlineUndoStack.pop();
+      applyModifiedLines(snap.value ? normalizeText(snap.value).split('\n') : [], snap.line, snap.offset, null);
+      return;
+    }
+    if (isMod && ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y')) {
+      if (!inlineRedoStack.length) return;
+      e.preventDefault();
+      flushPendingInlineDiff(false);
+      resetUndoCoalescing();
+      inlineUndoStack.push({ value: text2.value, line: rightLine, offset: start });
+      const snap = inlineRedoStack.pop();
+      applyModifiedLines(snap.value ? normalizeText(snap.value).split('\n') : [], snap.line, snap.offset, null);
+      return;
+    }
+
+    if (e.key === 'Enter' && !isComposingInline) {
+      e.preventDefault();
+      splitInlineLine(contentEl, row);
+      return;
+    }
+
+    if (e.key === 'Backspace' && start === 0 && end === 0 && rightLine > 1) {
+      e.preventDefault();
+      flushPendingInlineDiff(false);
+      const prevValue = text2.value;
+      const lines2 = getCurrentLines2();
+      const joinOffset = lines2[rightLine - 2].length;
+      lines2[rightLine - 2] += lines2[rightLine - 1];
+      lines2.splice(rightLine - 1, 1);
+      applyModifiedLines(lines2, rightLine - 1, joinOffset, prevValue, rightLine, 0, true);
+      return;
+    }
+
+    if (e.key === 'Delete' && start === end && rightLine >= 1) {
+      const lines2 = getCurrentLines2();
+      const cur = lines2[rightLine - 1] ?? '';
+      if (end === cur.length && rightLine < lines2.length) {
+        e.preventDefault();
+        flushPendingInlineDiff(false);
+        const prevValue = text2.value;
+        lines2[rightLine - 1] = cur + lines2[rightLine];
+        lines2.splice(rightLine, 1);
+        applyModifiedLines(lines2, rightLine, end, prevValue, rightLine, end, true);
+      }
+      return;
+    }
+
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && rightLine >= 1) {
+      const lh = parseFloat(getComputedStyle(contentEl).lineHeight) || 26;
+      const isSingleVisualLine = contentEl.getBoundingClientRect().height <= lh * 1.5;
+      const textLen = getEditableLineText(contentEl).length;
+      const canJump = isSingleVisualLine || (e.key === 'ArrowUp' ? start === 0 : end === textLen);
+      if (!canJump) return;
+      const target = rightLine + (e.key === 'ArrowDown' ? 1 : -1);
+      if (target < 1) return;
+      const targetRow = diffOutput.querySelector(`.line[data-right-line="${target}"]`);
+      if (targetRow) {
+        e.preventDefault();
+        focusInlineLine(target, start);
+      }
+    }
+  });
 
   function scheduleDiff() {
     clearTimeout(timeout);
@@ -761,10 +1207,16 @@
   }
 
   text1.addEventListener('input', scheduleDiff);
-  text2.addEventListener('input', scheduleDiff);
+  text2.addEventListener('input', () => {
+    inlineUndoStack.length = 0;
+    inlineRedoStack.length = 0;
+    resetUndoCoalescing();
+    scheduleDiff();
+  });
 
   // Initial render + bfcache/form restore support
   window.DiffEngine._getScrollAnchors = () => scrollAnchors;
+  setDiffGranularity('word', false);
   updateInlineMode();
   updateLineNumbersMode();
   computeDiff();

@@ -1,5 +1,5 @@
 const CACHE_NAME = 'basujindal-v4';
-const STATIC_CACHE = 'static-v17';
+const STATIC_CACHE = 'static-v18';
 const CDN_CACHE = 'cdn-v1';
 const BLOG_CACHE = 'blog-v1';
 const AUTH_QUERY_KEYS = ['auth', 'is_owner', 'user_name', 'user_avatar', 'error'];
