@@ -207,9 +207,14 @@
       left.push([pt.x + nx * r, pt.y + ny * r]); right.push([pt.x - nx * r, pt.y - ny * r]);
       if (i === steps) endPt = { x: pt.x, y: pt.y, tx: pt.tx / tl, ty: pt.ty / tl, r };
     }
-    const grad = ctx.createLinearGradient(x0, y0, x1, y1);
-    grad.addColorStop(0, theme.barkDark); grad.addColorStop(1, theme.barkMid);
-    ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(left[0][0], left[0][1]);
+    if (r0 >= 1.6) {
+      const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+      grad.addColorStop(0, theme.barkDark); grad.addColorStop(1, theme.barkMid);
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = theme.barkMid;
+    }
+    ctx.beginPath(); ctx.moveTo(left[0][0], left[0][1]);
     for (let i = 1; i <= steps; i++) ctx.lineTo(left[i][0], left[i][1]);
     if (pointed) ctx.lineTo(endPt.x + endPt.tx * Math.max(2.2, endPt.r * 2.6), endPt.y + endPt.ty * Math.max(2.2, endPt.r * 2.6));
     else ctx.quadraticCurveTo(endPt.x + endPt.tx * endPt.r * 0.85, endPt.y + endPt.ty * endPt.r * 0.85, right[steps][0], right[steps][1]);
@@ -247,6 +252,9 @@
     liveBlossomPoints.length = 0; liveTipPoints.length = 0;
   };
 
+  const poses = new Array(SEGMENTS.length);
+  const bLayers = [[], [], []];
+
   function render(t, dt, windForce, gustActive) {
     if (!isVisible()) { clearCanvas(); return; }
     const goal = previewGrowth !== null ? previewGrowth : targetGrowth;
@@ -257,11 +265,11 @@
     const scrollShift = -Math.min(window.scrollY * 0.08, 48);
     ctx.clearRect(0, 0, W, H); wasDrawn = true;
     liveBlossomPoints.length = 0; liveTipPoints.length = 0;
+    poses.fill(null); bLayers[0].length = 0; bLayers[1].length = 0; bLayers[2].length = 0;
 
     ctx.save(); ctx.globalAlpha = alpha;
     drawWindWisps(t, gustActive, reach);
 
-    const poses = new Array(SEGMENTS.length), blossomQueue = [];
     for (let i = 0; i < SEGMENTS.length; i++) {
       const [id, bough, parentIdx, atT, lenRatio, baseAngle, bend, r0, r1, flex, birth, span, blossoms] = SEGMENTS[i];
       if (bough > maxBough) continue;
@@ -295,7 +303,7 @@
       if (g > 0.08 && g < 0.85) {
         const tipPt = quadAt(x0, y0, mx, my, x1, y1, 1);
         const tipAng = Math.atan2(tipPt.ty, tipPt.tx);
-        blossomQueue.push({ x: x1 + Math.cos(tipAng) * 2.5, y: y1 + Math.sin(tipAng) * 2.5, spKey: 'bud', rot: tipAng + Math.PI / 2, bg: 0.22 + 0.14 * g, id: 2400 + id, z: 2 });
+        bLayers[2].push({ x: x1 + Math.cos(tipAng) * 2.5, y: y1 + Math.sin(tipAng) * 2.5, spKey: 'bud', rot: tipAng + Math.PI / 2, bg: 0.22 + 0.14 * g, id: 2400 + id });
       }
 
       for (let b = 0; b < blossoms.length; b++) {
@@ -305,36 +313,37 @@
         const pt = quadAt(x0, y0, mx, my, x1, y1, clamp(bu / Math.max(g, 0.01), 0, 1));
         const tl = Math.hypot(pt.tx, pt.ty) || 1;
         const bx = pt.x + (-pt.ty / tl) * sideOff * radScale, by = pt.y + (pt.tx / tl) * sideOff * radScale;
-        blossomQueue.push({ x: bx, y: by, spKey, rot: rot + sway * 1.6, bg, id: id * 40 + b * 6, z: 1 });
+        bLayers[1].push({ x: bx, y: by, spKey, rot: rot + sway * 1.6, bg, id: id * 40 + b * 6 });
 
-        // Dense multi-layered pink sakura cluster (deep rose, classic pink, blush-ivory & crimson buds)
         for (let k = 1; k <= (extra || 0); k++) {
           const cg = smoothstep((currentGrowth - (bBirth + k * 0.036)) / bSpan);
           if (cg <= 0.03) continue;
           const ca = rot + k * 1.92 + (id % 5) * 0.42;
           const dist = (9.5 + k * 4.4) * (0.68 + 0.32 * radScale);
-          blossomQueue.push({
+          bLayers[k % 2].push({
             x: bx + Math.cos(ca) * dist, y: by + Math.sin(ca) * dist,
             spKey: CLUSTER_KINDS[(id * 3 + b * 2 + k) % CLUSTER_KINDS.length],
-            rot: ca + sway * 1.7, bg: cg, id: id * 40 + b * 6 + k, z: k % 2,
+            rot: ca + sway * 1.7, bg: cg, id: id * 40 + b * 6 + k,
           });
         }
       }
     }
 
-    blossomQueue.sort((a, b) => a.z - b.z);
-    for (let i = 0; i < blossomQueue.length; i++) {
-      const b = blossomQueue[i], pulseBoost = 1 + shimmer * 0.14 * Math.sin(t * 0.012 + b.id);
-      const isBud = b.spKey === 'bud' || b.bg < 0.36;
-      const openT = isBud ? 0 : smoothstep((b.bg - 0.30) / 0.70);
-      const sc = (isBud ? 0.50 + 0.62 * Math.min(1, b.bg / 0.36) : 0.58 + 0.48 * openT) * pulseBoost;
-      const sp = isBud ? sprites.bud : (sprites[b.spKey] || sprites.md);
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot); ctx.scale(sc, sc);
-      ctx.drawImage(sp.canvas, -sp.size / 2, -sp.size / 2, sp.size, sp.size);
-      ctx.restore();
-      if (b.x > 4 && b.x < W - 4 && b.y > 4 && b.y < H - 4) {
-        if (!isBud && openT >= 0.30) liveBlossomPoints.push({ x: b.x, y: b.y });
-        else liveTipPoints.push({ x: b.x, y: b.y });
+    for (let z = 0; z < 3; z++) {
+      const bucket = bLayers[z];
+      for (let i = 0; i < bucket.length; i++) {
+        const b = bucket[i], pulseBoost = 1 + shimmer * 0.14 * Math.sin(t * 0.012 + b.id);
+        const isBud = b.spKey === 'bud' || b.bg < 0.36;
+        const openT = isBud ? 0 : smoothstep((b.bg - 0.30) / 0.70);
+        const sc = (isBud ? 0.50 + 0.62 * Math.min(1, b.bg / 0.36) : 0.58 + 0.48 * openT) * pulseBoost;
+        const sp = isBud ? sprites.bud : (sprites[b.spKey] || sprites.md);
+        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot); ctx.scale(sc, sc);
+        ctx.drawImage(sp.canvas, -sp.size / 2, -sp.size / 2, sp.size, sp.size);
+        ctx.restore();
+        if (b.x > 4 && b.x < W - 4 && b.y > 4 && b.y < H - 4) {
+          if (!isBud && openT >= 0.30) liveBlossomPoints.push({ x: b.x, y: b.y });
+          else liveTipPoints.push({ x: b.x, y: b.y });
+        }
       }
     }
     ctx.restore();

@@ -34,20 +34,30 @@
   // Don't track owner's visits
   if (localStorage.getItem('thoughts_is_owner') === 'true') return;
 
-  // Track the visit
-  fetch(`${API_BASE}/visit`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({
-      page: page,
-      referrer: document.referrer || ''
-    })
-  }).then(() => {
-    sessionStorage.setItem(sessionKey, Date.now().toString());
-  }).catch(() => {
-    // Silently fail - don't break the page if tracking fails
-  });
+  // Defer visit tracking off the critical paint path
+  const sendVisit = () => {
+    if (localStorage.getItem('thoughts_is_owner') === 'true') return;
+    fetch(`${API_BASE}/visit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      keepalive: true,
+      body: JSON.stringify({
+        page: page,
+        referrer: document.referrer || ''
+      })
+    }).then(() => {
+      sessionStorage.setItem(sessionKey, Date.now().toString());
+    }).catch(() => {
+      // Silently fail - don't break the page if tracking fails
+    });
+  };
+
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(sendVisit, { timeout: 2000 });
+  } else {
+    setTimeout(sendVisit, 1200);
+  }
 })();
 
 // Lightbox for photography

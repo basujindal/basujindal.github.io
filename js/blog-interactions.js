@@ -77,19 +77,16 @@
   }
 
   function waitForContent() {
-    const checkContent = setInterval(() => {
+    const mount = () => {
       const article = document.getElementById('content');
-      const postHeader = article?.querySelector('.post-header');
-
-      if (postHeader && !article.querySelector('.loading')) {
-        clearInterval(checkContent);
-        injectInteractionSection();
-        loadInteractions();
-      }
-    }, 100);
-
-    // Timeout after 10 seconds
-    setTimeout(() => clearInterval(checkContent), 10000);
+      if (!article?.querySelector('.post-header') || article.querySelector('.loading')) return false;
+      injectInteractionSection();
+      loadInteractions();
+      return true;
+    };
+    if (!mount()) {
+      window.addEventListener('post-content-loaded', mount, { once: true });
+    }
   }
 
   function injectInteractionSection() {

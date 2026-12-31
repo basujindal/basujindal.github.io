@@ -307,6 +307,32 @@
     return renderCharDiffTokens(charDiff(str1, str2));
   }
 
+  // Piecewise-linear anchor mapping between left/right scroll coordinates.
+  // Anchors are sorted pairs [[y1, y2], ...]; common sections move 1:1, asymmetric hunks interpolate smoothly.
+  function mapScrollCoordinate(anchors, srcY, fromSide) {
+    if (!anchors || anchors.length < 2) return srcY;
+    const sIdx = fromSide === 'left' ? 0 : 1;
+    const tIdx = fromSide === 'left' ? 1 : 0;
+    if (srcY <= anchors[0][sIdx]) return anchors[0][tIdx];
+    const last = anchors[anchors.length - 1];
+    if (srcY >= last[sIdx]) return last[tIdx];
+
+    // Binary search for the rightmost anchor with anchor[sIdx] <= srcY
+    let lo = 0;
+    let hi = anchors.length - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (anchors[mid][sIdx] <= srcY) lo = mid;
+      else hi = mid;
+    }
+    const a = anchors[lo];
+    const b = anchors[hi];
+    const span = b[sIdx] - a[sIdx];
+    if (span <= 0.001) return a[tIdx];
+    const frac = (srcY - a[sIdx]) / span;
+    return a[tIdx] + frac * (b[tIdx] - a[tIdx]);
+  }
+
   // Expose pure diff engine for unit tests
   window.DiffEngine = {
     normalizeText,
@@ -320,6 +346,7 @@
     renderCharDiff,
     renderCharDiffTokens,
     renderInlineCharDiffTokens,
+    mapScrollCoordinate,
   };
 
   // ===== DOM Wiring =====
@@ -345,29 +372,36 @@
   const lineNumbersToggleFs = document.getElementById('line-numbers-toggle-fs');
   const charDiffToggleFs = document.getElementById('char-diff-toggle-fs');
   const inlineDiffToggleFs = document.getElementById('inline-diff-toggle-fs');
-  const diffOnlyToggle = document.getElementById('diff-only-toggle');
-  const originalPanel = document.querySelector('[data-panel="original"]');
-  const modifiedPanel = document.querySelector('[data-panel="modified"]');
+  const syncScrollToggle = document.getElementById('sync-scroll-toggle');
+  const syncScrollToggleFs = document.getElementById('sync-scroll-toggle-fs');
+  const syncScrollContainer = document.getElementById('sync-scroll-container');
+  const syncScrollContainerFs = document.getElementById('sync-scroll-container-fs');
+  const diffEditBtn = document.getElementById('diff-edit-btn');
 
-  let isDiffOnlyMode = false;
   let timeout = null;
+  let gutterRafId = null;
+  let lastGroups = [];
+  let lastHunkPairs = new Map();
+  let scrollAnchors = [[0, 0]];
+  let suppressScrollSide = null;
+  let suppressTimer = null;
 
-  function setDiffOnlyState(active) {
-    isDiffOnlyMode = active;
-    if (originalPanel) originalPanel.classList.toggle('hidden', active);
-    if (modifiedPanel) modifiedPanel.classList.toggle('hidden', active);
-    if (diffOnlyToggle) {
-      diffOnlyToggle.classList.toggle('active', active);
-      const lbl = diffOnlyToggle.querySelector('.toggle-label');
-      if (lbl) lbl.textContent = active ? 'Show All' : 'Diff Only';
-    }
+  function updateSyncToggleVisibility() {
+    const hide = inlineDiffToggle.checked;
+    syncScrollContainer?.classList.toggle('hidden', hide);
+    syncScrollContainerFs?.classList.toggle('hidden', hide);
+  }
+
+  function setInlineUnifiedMode(active) {
+    inlineDiffToggle.checked = active;
+    if (inlineDiffToggleFs) inlineDiffToggleFs.checked = active;
+    document.body.classList.toggle('unified-diff-mode', active);
+    updateSyncToggleVisibility();
   }
 
   function updateInlineMode() {
-    document.body.classList.toggle('inline-diff-mode', inlineDiffToggle.checked);
-    if (inlineDiffToggle.checked) {
-      setDiffOnlyState(false);
-    }
+    document.body.classList.toggle('unified-diff-mode', inlineDiffToggle.checked);
+    updateSyncToggleVisibility();
   }
 
   function updateLineNumbersMode() {
@@ -376,7 +410,7 @@
 
   function syncToggle(a, b, callback) {
     const handler = (src, tgt) => () => {
-      tgt.checked = src.checked;
+      if (tgt) tgt.checked = src.checked;
       callback?.();
       clearTimeout(timeout);
       computeDiff();
@@ -388,6 +422,11 @@
   syncToggle(lineNumbersToggle, lineNumbersToggleFs, updateLineNumbersMode);
   syncToggle(inlineDiffToggle, inlineDiffToggleFs, updateInlineMode);
   syncToggle(charDiffToggle, charDiffToggleFs);
+  syncToggle(syncScrollToggle, syncScrollToggleFs, () => {
+    if (syncScrollToggle?.checked && !inlineDiffToggle.checked) {
+      syncCompanionScroll('left');
+    }
+  });
 
   function swapTexts() {
     clearTimeout(timeout);
@@ -397,25 +436,25 @@
   swapBtn?.addEventListener('click', swapTexts);
   swapBtnFs?.addEventListener('click', swapTexts);
 
-  function toggleDiffOnlyMode() {
-    if (!isDiffOnlyMode) {
-      inlineDiffToggle.checked = false;
-      if (inlineDiffToggleFs) inlineDiffToggleFs.checked = false;
-      document.body.classList.remove('inline-diff-mode');
-      setDiffOnlyState(true);
-    } else {
-      setDiffOnlyState(false);
-    }
+  diffEditBtn?.addEventListener('click', () => {
+    setInlineUnifiedMode(false);
     clearTimeout(timeout);
     computeDiff();
-  }
-  diffOnlyToggle?.addEventListener('click', toggleDiffOnlyMode);
+    syncGuttersAfterLayout();
+    text1.focus();
+  });
 
-  // Fullscreen
+  // Fullscreen & coalesced layout sync (avoids redundant layout reads)
   const syncGuttersAfterLayout = () => {
-    requestAnimationFrame(() => {
-      syncGutterHeights(text1, text1Overlay, text1Gutter);
-      syncGutterHeights(text2, text2Overlay, text2Gutter);
+    if (gutterRafId !== null) return;
+    gutterRafId = requestAnimationFrame(() => {
+      gutterRafId = null;
+      if (inlineDiffToggle.checked) return;
+      if (lineNumbersToggle.checked) {
+        syncGutterHeights(text1, text1Overlay, text1Gutter);
+        syncGutterHeights(text2, text2Overlay, text2Gutter);
+      }
+      rebuildScrollAnchors();
     });
   };
   fullscreenBtn?.addEventListener('click', () => {
@@ -433,22 +472,98 @@
     }
   });
 
-  // Sync scroll between textarea, overlay, and gutter
+  // Build monotonic pixel-offset anchors from unchanged & paired lines so common sections move 1:1
+  // and asymmetric diff hunks smoothly interpolate between anchors.
+  function rebuildScrollAnchors() {
+    if (inlineDiffToggle.checked) {
+      scrollAnchors = [[0, 0]];
+      return;
+    }
+    const els1 = text1Overlay.querySelectorAll('.overlay-line');
+    const els2 = text2Overlay.querySelectorAll('.overlay-line');
+    const top1 = new Float64Array(els1.length);
+    const top2 = new Float64Array(els2.length);
+    const padTop1 = els1.length ? els1[0].offsetTop : 0;
+    const padTop2 = els2.length ? els2[0].offsetTop : 0;
+    for (let i = 0; i < els1.length; i++) top1[i] = Math.max(0, els1[i].offsetTop - padTop1);
+    for (let i = 0; i < els2.length; i++) top2[i] = Math.max(0, els2[i].offsetTop - padTop2);
+
+    const max1 = Math.max(0, text1.scrollHeight - text1.clientHeight);
+    const max2 = Math.max(0, text2.scrollHeight - text2.clientHeight);
+    const anchors = [[0, 0]];
+    const pushAnchor = (y1, y2) => {
+      if (y1 >= max1 || y2 >= max2) return;
+      const prev = anchors[anchors.length - 1];
+      const ny1 = Math.max(prev[0], y1);
+      const ny2 = Math.max(prev[1], y2);
+      if (ny1 > prev[0] || ny2 > prev[1]) anchors.push([ny1, ny2]);
+    };
+
+    lastGroups.forEach((g, idx) => {
+      if (g.type === 'unchanged') {
+        const lIdx = g.leftLine - 1;
+        const rIdx = g.rightLine - 1;
+        if (lIdx < top1.length && rIdx < top2.length) {
+          pushAnchor(top1[lIdx], top2[rIdx]);
+        }
+      } else if (g.type === 'hunk') {
+        const pairs = lastHunkPairs.get(idx);
+        if (pairs && pairs.length) {
+          pairs.forEach(pair => {
+            const lIdx = g.removedNums[pair.remIdx] - 1;
+            const rIdx = g.addedNums[pair.addIdx] - 1;
+            if (lIdx < top1.length && rIdx < top2.length) {
+              pushAnchor(top1[lIdx], top2[rIdx]);
+            }
+          });
+        }
+      }
+    });
+
+    const last = anchors[anchors.length - 1];
+    if (max1 > last[0] || max2 > last[1]) anchors.push([max1, max2]);
+    scrollAnchors = anchors;
+  }
+
+  // Sync scroll between textarea, overlay, gutter, and (when enabled) companion split pane
   function syncScrollPosition(textarea, overlay, gutter) {
     overlay.scrollTop = textarea.scrollTop;
     overlay.scrollLeft = textarea.scrollLeft;
     if (gutter) gutter.scrollTop = textarea.scrollTop;
   }
 
-  function bindScrollSync(textarea, overlay, gutter) {
-    textarea.addEventListener('scroll', () => syncScrollPosition(textarea, overlay, gutter), { passive: true });
+  function syncCompanionScroll(sourceSide) {
+    if (inlineDiffToggle.checked || (syncScrollToggle && !syncScrollToggle.checked)) return;
+    const src = sourceSide === 'left' ? text1 : text2;
+    const dst = sourceSide === 'left' ? text2 : text1;
+    const dstOverlay = sourceSide === 'left' ? text2Overlay : text1Overlay;
+    const dstGutter = sourceSide === 'left' ? text2Gutter : text1Gutter;
+    const dstSide = sourceSide === 'left' ? 'right' : 'left';
+
+    const maxDst = Math.max(0, dst.scrollHeight - dst.clientHeight);
+    const mapped = Math.max(0, Math.min(maxDst, mapScrollCoordinate(scrollAnchors, src.scrollTop, sourceSide)));
+    if (Math.abs(dst.scrollTop - mapped) < 0.5) return;
+
+    suppressScrollSide = dstSide;
+    dst.scrollTop = mapped;
+    syncScrollPosition(dst, dstOverlay, dstGutter);
+    clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(() => { suppressScrollSide = null; }, 40);
   }
-  bindScrollSync(text1, text1Overlay, text1Gutter);
-  bindScrollSync(text2, text2Overlay, text2Gutter);
+
+  function bindScrollSync(textarea, overlay, gutter, side) {
+    textarea.addEventListener('scroll', () => {
+      syncScrollPosition(textarea, overlay, gutter);
+      if (suppressScrollSide === side) return;
+      syncCompanionScroll(side);
+    }, { passive: true });
+  }
+  bindScrollSync(text1, text1Overlay, text1Gutter, 'left');
+  bindScrollSync(text2, text2Overlay, text2Gutter, 'right');
 
   // Measure each wrapped overlay line height so gutter numbers stay aligned on soft wraps
   function syncGutterHeights(textarea, overlay, gutter) {
-    if (!inlineDiffToggle.checked || !lineNumbersToggle.checked || !gutter) return;
+    if (inlineDiffToggle.checked || !lineNumbersToggle.checked || !gutter) return;
     const lineEls = overlay.querySelectorAll('.overlay-line');
     if (lineEls.length === 0) {
       gutter.innerHTML = '<div>1</div>';
@@ -460,7 +575,6 @@
       const style = h > 0 ? ` style="height:${h}px"` : '';
       html += `<div${style}>${i + 1}</div>`;
     }
-    // Add bottom padding if textarea has a horizontal scrollbar so gutter scrolls equally far
     const extraBottom = Math.max(0, textarea.scrollHeight - overlay.scrollHeight);
     if (extraBottom > 0) {
       html += `<div style="height:${extraBottom}px"></div>`;
@@ -471,10 +585,7 @@
 
   if (typeof ResizeObserver !== 'undefined') {
     const ro = new ResizeObserver(() => {
-      if (inlineDiffToggle.checked && lineNumbersToggle.checked) {
-        syncGutterHeights(text1, text1Overlay, text1Gutter);
-        syncGutterHeights(text2, text2Overlay, text2Gutter);
-      }
+      if (!inlineDiffToggle.checked) syncGuttersAfterLayout();
     });
     ro.observe(text1Overlay);
     ro.observe(text2Overlay);
@@ -535,6 +646,7 @@
 
     syncGutterHeights(text1, text1Overlay, text1Gutter);
     syncGutterHeights(text2, text2Overlay, text2Gutter);
+    rebuildScrollAnchors();
     syncScrollPosition(text1, text1Overlay, text1Gutter);
     syncScrollPosition(text2, text2Overlay, text2Gutter);
   }
@@ -544,10 +656,13 @@
     const val2 = normalizeText(text2.value);
     const useCharDiff = charDiffToggle.checked;
     const showLineNumbers = lineNumbersToggle.checked;
-    const useInlineDiff = inlineDiffToggle.checked;
+    const useUnifiedInline = inlineDiffToggle.checked;
 
     if (!val1 && !val2) {
-      diffOutput.innerHTML = '<div class="line line-unchanged">Paste text in the panels to see the diff...</div>';
+      lastGroups = [];
+      lastHunkPairs = new Map();
+      scrollAnchors = [[0, 0]];
+      diffOutput.innerHTML = '<div class="line line-unchanged"><span class="line-content">Paste text in the editor to see the diff...</span></div>';
       text1Overlay.innerHTML = '<div class="overlay-line"><span class="inline-placeholder">Paste original text here...</span></div>';
       text2Overlay.innerHTML = '<div class="overlay-line"><span class="inline-placeholder">Paste modified text here...</span></div>';
       text1Gutter.innerHTML = '<div>1</div>';
@@ -584,25 +699,26 @@
         }
       });
     }
+    lastGroups = groups;
+    lastHunkPairs = hunkPairs;
 
-    if (useInlineDiff) {
+    if (!useUnifiedInline) {
       renderInlineOverlays(lines1, lines2, groups, hunkPairs, useCharDiff);
       return;
     }
 
-    // Build unified diff panel only when visible (not in inline mode)
-    const linePrefix = (left, right, symbol) => {
-      if (!showLineNumbers) return symbol + ' ';
-      const l = left !== null ? String(left).padStart(4) : '    ';
-      const r = right !== null ? String(right).padStart(4) : '    ';
-      return `<span class="line-number">${l} ${r}</span> ${symbol} `;
+    // Build single-window unified inline diff
+    const renderRow = (rowClass, left, right, symbol, bodyHtml) => {
+      const gutter = showLineNumbers
+        ? `<span class="line-gutter"><span class="line-number">${left !== null ? String(left).padStart(4) : '    '}</span><span class="line-number">${right !== null ? String(right).padStart(4) : '    '}</span></span>`
+        : '';
+      return `<div class="line ${rowClass}">${gutter}<span class="line-symbol">${symbol}</span><span class="line-content">${bodyHtml || '\u200b'}</span></div>`;
     };
 
     let html = '';
     groups.forEach((g, idx) => {
       if (g.type === 'unchanged') {
-        const displayValue = escapeHtml(g.value) || ' ';
-        html += `<div class="line line-unchanged">${linePrefix(g.leftLine, g.rightLine, ' ')}${displayValue}</div>`;
+        html += renderRow('line-unchanged', g.leftLine, g.rightLine, ' ', escapeHtml(g.value));
         return;
       }
 
@@ -611,20 +727,19 @@
         const ordered = orderHunkEntries(g, pairs);
         ordered.forEach(entry => {
           if (entry.type === 'removed') {
-            html += `<div class="line line-removed">${linePrefix(entry.leftLine, null, '-')}${escapeHtml(entry.value) || ' '}</div>`;
+            html += renderRow('line-removed', entry.leftLine, null, '-', escapeHtml(entry.value));
           } else if (entry.type === 'modified') {
-            const charHtml = renderCharDiffTokens(entry.pair.charDiff);
-            html += `<div class="line line-modified">${linePrefix(entry.leftLine, entry.rightLine, '~')}${charHtml || ' '}</div>`;
+            html += renderRow('line-modified', entry.leftLine, entry.rightLine, '~', renderCharDiffTokens(entry.pair.charDiff));
           } else {
-            html += `<div class="line line-added">${linePrefix(null, entry.rightLine, '+')}${escapeHtml(entry.value) || ' '}</div>`;
+            html += renderRow('line-added', null, entry.rightLine, '+', escapeHtml(entry.value));
           }
         });
       } else {
         for (let r = 0; r < g.removedLines.length; r++) {
-          html += `<div class="line line-removed">${linePrefix(g.removedNums[r], null, '-')}${escapeHtml(g.removedLines[r]) || ' '}</div>`;
+          html += renderRow('line-removed', g.removedNums[r], null, '-', escapeHtml(g.removedLines[r]));
         }
         for (let a = 0; a < g.addedLines.length; a++) {
-          html += `<div class="line line-added">${linePrefix(null, g.addedNums[a], '+')}${escapeHtml(g.addedLines[a]) || ' '}</div>`;
+          html += renderRow('line-added', null, g.addedNums[a], '+', escapeHtml(g.addedLines[a]));
         }
       }
     });
@@ -640,7 +755,7 @@
     if (totalLines <= IMMEDIATE_LINE_THRESHOLD) {
       computeDiff();
     } else {
-      timeout = setTimeout(computeDiff, 60);
+      timeout = setTimeout(computeDiff, totalLines > 1500 ? 120 : 60);
     }
   }
 
@@ -648,6 +763,7 @@
   text2.addEventListener('input', scheduleDiff);
 
   // Initial render + bfcache/form restore support
+  window.DiffEngine._getScrollAnchors = () => scrollAnchors;
   updateInlineMode();
   updateLineNumbersMode();
   computeDiff();

@@ -129,8 +129,14 @@
     renderHeaderAuth();
     window.addEventListener('auth-state-changed', renderHeaderAuth);
 
-    // Reconcile localStorage against server-verified HttpOnly JWT cookie once scripts load
+    // Reconcile localStorage against HttpOnly JWT cookie (skip on static pages for anonymous visitors)
     window.addEventListener('DOMContentLoaded', () => {
+      const path = window.location.pathname;
+      const isAuthPage = /^\/(thoughts|stats|japanese|post)(\/|$)/.test(path);
+      const hasLocalUser = !!localStorage.getItem('thoughts_user_name');
+      const hasAuthParam = new URLSearchParams(window.location.search).has('auth');
+      if (!isAuthPage && !hasLocalUser && !hasAuthParam) return;
+
       if (window.InteractionsCommon && typeof window.InteractionsCommon.syncAuthFromServer === 'function') {
         window.InteractionsCommon.syncAuthFromServer();
         return;

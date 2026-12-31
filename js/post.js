@@ -107,6 +107,7 @@
       contentEl.innerHTML = `
         <div class="post-header"><h1>${escapeHtml(title)}</h1>${date ? `<time class="post-date">${escapeHtml(date)}</time>` : ''}</div>
         ${html}`;
+      window.dispatchEvent(new CustomEvent('post-content-loaded'));
 
       if (toc) {
         const tocSidebar = document.createElement('aside');

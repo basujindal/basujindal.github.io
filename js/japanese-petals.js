@@ -33,6 +33,35 @@
   const getPalette = () => document.documentElement.getAttribute('data-theme') === 'dark' ? PALETTES.dark : PALETTES.light;
   let palette = getPalette();
 
+  // Cached 2x DPR offscreen notched-petal sprites (eliminates per-frame gradient/bezier churn)
+  const SPRITE_R = 14, SPRITE_BOX = 34;
+  let petalSprites = [], sheenSprite = null;
+  function tracePetalPath(g, s) {
+    g.beginPath(); g.moveTo(0, s * 0.95);
+    g.bezierCurveTo(s * 0.62, s * 0.66, s * 0.86, -s * 0.16, s * 0.34, -s * 0.92);
+    g.quadraticCurveTo(s * 0.14, -s * 0.84, 0, -s * 0.60);
+    g.quadraticCurveTo(-s * 0.14, -s * 0.84, -s * 0.34, -s * 0.92);
+    g.bezierCurveTo(-s * 0.86, -s * 0.16, -s * 0.62, s * 0.66, 0, s * 0.95);
+    g.closePath();
+  }
+  function rebuildPetalSprites() {
+    petalSprites = palette.colors.map(([cBase, cTip, cVein]) => {
+      const cv = document.createElement('canvas'); cv.width = SPRITE_BOX * 2; cv.height = SPRITE_BOX * 2;
+      const g = cv.getContext('2d'); g.scale(2, 2); g.translate(SPRITE_BOX / 2, SPRITE_BOX / 2);
+      const grad = g.createLinearGradient(0, SPRITE_R * 0.95, 0, -SPRITE_R * 0.92);
+      grad.addColorStop(0, cBase); grad.addColorStop(1, cTip);
+      g.fillStyle = grad; tracePetalPath(g, SPRITE_R); g.fill();
+      g.strokeStyle = cVein; g.lineWidth = 0.9;
+      g.beginPath(); g.moveTo(0, SPRITE_R * 0.78); g.lineTo(0, -SPRITE_R * 0.44); g.stroke();
+      return cv;
+    });
+    const sc = document.createElement('canvas'); sc.width = SPRITE_BOX * 2; sc.height = SPRITE_BOX * 2;
+    const sg = sc.getContext('2d'); sg.scale(2, 2); sg.translate(SPRITE_BOX / 2, SPRITE_BOX / 2);
+    sg.fillStyle = palette.sheen; tracePetalPath(sg, SPRITE_R); sg.fill();
+    sheenSprite = sc;
+  }
+  rebuildPetalSprites();
+
   let enabled = (() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -222,8 +251,9 @@
     draw(c) {
       const alpha = this.opacity * palette.alphaScale;
       if (alpha <= 0.01) return;
-      const s = this.size;
-      const [cBase, cTip, cVein] = palette.colors[this.colorIdx % palette.colors.length];
+      const sp = petalSprites[this.colorIdx % petalSprites.length];
+      if (!sp) return;
+      const k = this.size / SPRITE_R, half = (SPRITE_BOX * k) / 2, dim = SPRITE_BOX * k;
 
       c.save();
       c.translate(this.x, this.y);
@@ -234,38 +264,15 @@
         c.scale(0.95, 0.58);
       }
       c.globalAlpha = alpha;
+      c.drawImage(sp, -half, -half, dim, dim);
 
-      // Notched sakura petal silhouette with stem-to-tip pink gradient
-      const grad = c.createLinearGradient(0, s * 0.95, 0, -s * 0.92);
-      grad.addColorStop(0, cBase); grad.addColorStop(1, cTip);
-      c.fillStyle = grad;
-      c.beginPath();
-      c.moveTo(0, s * 0.95);
-      c.bezierCurveTo(s * 0.62, s * 0.66, s * 0.86, -s * 0.16, s * 0.34, -s * 0.92);
-      c.quadraticCurveTo(s * 0.14, -s * 0.84, 0, -s * 0.60);
-      c.quadraticCurveTo(-s * 0.14, -s * 0.84, -s * 0.34, -s * 0.92);
-      c.bezierCurveTo(-s * 0.86, -s * 0.16, -s * 0.62, s * 0.66, 0, s * 0.95);
-      c.closePath();
-      c.fill();
-
-      // Subtle light sheen on tumble highlight (fills notched petal silhouette before vein path)
-      if (!this.settled) {
+      if (!this.settled && sheenSprite) {
         const sheen = Math.max(0, Math.sin(this.flipPhase)) * 0.28;
         if (sheen > 0.04) {
           c.globalAlpha = alpha * sheen;
-          c.fillStyle = palette.sheen;
-          c.fill();
-          c.globalAlpha = alpha;
+          c.drawImage(sheenSprite, -half, -half, dim, dim);
         }
       }
-
-      // Delicate center vein
-      c.strokeStyle = cVein;
-      c.lineWidth = Math.max(0.5, s * 0.065);
-      c.beginPath();
-      c.moveTo(0, s * 0.78);
-      c.lineTo(0, -s * 0.44);
-      c.stroke();
       c.restore();
     }
   }
@@ -365,7 +372,7 @@
     if (rafId === null && !document.hidden) { lastFrameTime = 0; rafId = requestAnimationFrame(frame); }
   }
 
-  new MutationObserver(() => { palette = getPalette(); })
+  new MutationObserver(() => { palette = getPalette(); rebuildPetalSprites(); })
     .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   window.addEventListener('resize', () => { resize(); rebuildSurfaceEls(); });

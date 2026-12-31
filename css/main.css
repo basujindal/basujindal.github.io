@@ -54,8 +54,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; }
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif; background: var(--bg); color: var(--text); line-height: 1.7; transition: background-color 0.3s ease, color 0.3s ease; }
+html { scroll-behavior: smooth; overflow-x: clip; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif; background: var(--bg); color: var(--text); line-height: 1.7; transition: background-color 0.3s ease, color 0.3s ease; overflow-x: clip; }
 
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
 .fade-in { animation: fadeInUp 0.5s ease-out forwards; }
@@ -175,8 +175,8 @@ footer { padding: 2rem 0; text-align: center; color: var(--text-secondary); font
 @media (max-width: 600px) {
   .hamburger { display: flex; }
   header { flex-wrap: nowrap; gap: 0.5rem; padding: 0.75rem 1.5rem; border-radius: 0; border-left: none; border-right: none; }
-  header nav { position: fixed; top: 0; right: -100%; width: 70%; max-width: 280px; height: 100vh; background: var(--glass-bg-strong); backdrop-filter: var(--glass-blur-strong); -webkit-backdrop-filter: var(--glass-blur-strong); border-left: 1px solid var(--glass-border); flex-direction: column; justify-content: flex-start; padding: 5rem 2rem 2rem; gap: 0; transition: right 0.3s var(--glass-spring); box-shadow: -8px 0 32px var(--shadow); z-index: 100; }
-  header nav.open { right: 0; }
+  header nav { position: fixed; top: 0; right: 0; transform: translateX(100%); visibility: hidden; width: 70%; max-width: 280px; height: 100vh; background: var(--glass-bg-strong); backdrop-filter: var(--glass-blur-strong); -webkit-backdrop-filter: var(--glass-blur-strong); border-left: 1px solid var(--glass-border); flex-direction: column; justify-content: flex-start; padding: 5rem 2rem 2rem; gap: 0; transition: transform 0.3s var(--glass-spring), visibility 0.3s ease; box-shadow: -8px 0 32px var(--shadow); z-index: 100; }
+  header nav.open { transform: translateX(0); visibility: visible; }
   header nav a { font-size: 1.1rem; padding: 1rem 0; border-bottom: 1px solid var(--glass-hairline); width: 100%; }
   header nav a:last-child { border-bottom: none; }
   .user-menu { width: 100%; }
